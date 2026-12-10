@@ -15,8 +15,22 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const SEED = path.join(ROOT, 'infra', 'agnol', 'seed-state.json');
 const CONTAINER = process.env.MCP_CONTAINER || 'angelit-mcp';
+const LOCAL = process.argv.includes('--local');
+const LOCAL_DATA_DIR = process.env.ANGELIT_DATA_DIR || path.join(ROOT, 'mcp-data');
 
 function cli(...args) {
+  if (LOCAL) {
+    return execFileSync('python3', [path.join(ROOT, 'mcp-angelit', 'server.py'), ...args], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: {
+        ...process.env,
+        ANGELIT_DATA_DIR: LOCAL_DATA_DIR,
+        ANGELIT_DYNAMIC_TOOLS_DIR: path.join(ROOT, 'mcp-angelit', 'dynamic_tools'),
+        ANGELIT_HEALTH_PORT: '0'
+      }
+    }).trim();
+  }
   return execFileSync('docker', ['exec', CONTAINER, 'python', '/app/server.py', ...args], {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']
