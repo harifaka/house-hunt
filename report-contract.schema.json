@@ -1,0 +1,3637 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tizedes.com/house-hunt/report-contract.schema.json",
+  "title": "House Hunt Report & Parameter Contract",
+  "description": "Machine-validatable companion to REPORT_CONTRACT.md. x-route-contract is the exhaustive method+path manifest checked by scripts/verify-report-contract.mjs; $defs describe every report payload.",
+  "type": "object",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Health"
+    },
+    {
+      "$ref": "#/$defs/InfraHealth"
+    },
+    {
+      "$ref": "#/$defs/HouseReport"
+    },
+    {
+      "$ref": "#/$defs/ListingReport"
+    },
+    {
+      "$ref": "#/$defs/MarketReport"
+    },
+    {
+      "$ref": "#/$defs/PropertyReportView"
+    },
+    {
+      "$ref": "#/$defs/Error"
+    }
+  ],
+  "$defs": {
+    "Lang": {
+      "type": "string",
+      "enum": [
+        "hu",
+        "en"
+      ],
+      "default": "hu"
+    },
+    "IsoTimestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC with Z suffix."
+    },
+    "MoneyHuf": {
+      "type": [
+        "integer",
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Hungarian forint; nullable when unknown."
+    },
+    "Success": {
+      "type": "object",
+      "required": [
+        "success"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "Error": {
+      "type": "object",
+      "required": [
+        "error"
+      ],
+      "properties": {
+        "error": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "details": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "Health": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "starting",
+            "ready",
+            "error"
+          ]
+        },
+        "database": {
+          "type": "string"
+        },
+        "storage": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "InfraHealth": {
+      "type": "object",
+      "required": [
+        "status",
+        "service",
+        "owner",
+        "checkedAt",
+        "components"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "degraded"
+          ]
+        },
+        "service": {
+          "const": "house-hunt"
+        },
+        "owner": {
+          "const": "zephyr"
+        },
+        "checkedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "components": {
+          "type": "object",
+          "required": [
+            "app",
+            "database"
+          ],
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "Pagination": {
+      "type": "object",
+      "required": [
+        "page",
+        "pageSize",
+        "total",
+        "totalPages"
+      ],
+      "properties": {
+        "page": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "pageSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalPages": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "FilterState": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "q": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "minPrice": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxPrice": {
+          "type": "number",
+          "minimum": 0
+        },
+        "minSize": {
+          "type": "number",
+          "minimum": 0
+        },
+        "maxSize": {
+          "type": "number",
+          "minimum": 0
+        },
+        "rooms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 20
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "any",
+            "house",
+            "apartment",
+            "plot",
+            "commercial"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "any",
+            "manual",
+            "scraped"
+          ]
+        },
+        "sort": {
+          "type": "string",
+          "enum": [
+            "newest",
+            "price_asc",
+            "price_desc",
+            "score_desc",
+            "updated_desc"
+          ]
+        },
+        "view": {
+          "type": "string",
+          "enum": [
+            "list",
+            "map"
+          ]
+        }
+      }
+    },
+    "House": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "name": {
+          "type": "string"
+        },
+        "address": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "asking_price": {
+          "$ref": "#/$defs/MoneyHuf"
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ai_vision_notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "manual",
+            "scraped"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "overallScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "progress": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "answeredCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totalQuestions": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": true
+    },
+    "Answer": {
+      "type": "object",
+      "required": [
+        "question_id"
+      ],
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "string"
+          ]
+        },
+        "house_id": {
+          "type": "string"
+        },
+        "question_id": {
+          "type": "string"
+        },
+        "option_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "notes": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "image_description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/IsoTimestamp"
+        }
+      },
+      "additionalProperties": true
+    },
+    "Group": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "number"
+        },
+        "score": {
+          "type": "number"
+        },
+        "answered": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ListingReport": {
+      "type": "object",
+      "required": [
+        "generatedAt",
+        "filters",
+        "pagination",
+        "items"
+      ],
+      "properties": {
+        "generatedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "filters": {
+          "$ref": "#/$defs/FilterState"
+        },
+        "pagination": {
+          "$ref": "#/$defs/Pagination"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/House"
+          }
+        },
+        "metrics": {
+          "type": "object",
+          "properties": {
+            "avgScore": {
+              "type": "number"
+            },
+            "completed": {
+              "type": "integer"
+            },
+            "total": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "HouseReport": {
+      "type": "object",
+      "required": [
+        "house",
+        "overallScore",
+        "groups"
+      ],
+      "properties": {
+        "generatedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "house": {
+          "$ref": "#/$defs/House"
+        },
+        "overallScore": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "groupScores": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object"
+          }
+        },
+        "totalQuestions": {
+          "type": "integer"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Group"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "MarketReport": {
+      "type": "object",
+      "required": [
+        "generatedAt",
+        "city",
+        "stats"
+      ],
+      "properties": {
+        "generatedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "city": {
+          "type": "string"
+        },
+        "stats": {
+          "type": "object",
+          "required": [
+            "avg",
+            "median"
+          ],
+          "properties": {
+            "avg": {
+              "type": "number"
+            },
+            "median": {
+              "type": "number"
+            },
+            "min": {
+              "type": "number"
+            },
+            "max": {
+              "type": "number"
+            },
+            "count": {
+              "type": "integer"
+            }
+          }
+        },
+        "cityInfo": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "listings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "PropertyReportView": {
+      "type": "object",
+      "required": [
+        "report",
+        "properties"
+      ],
+      "properties": {
+        "generatedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "report": {
+          "type": "object"
+        },
+        "reportData": {
+          "type": "object"
+        },
+        "properties": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "cityInfo": {
+          "type": [
+            "object",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "HouseExport": {
+      "type": "object",
+      "required": [
+        "exportDate",
+        "language",
+        "house",
+        "overallScore",
+        "groups"
+      ],
+      "properties": {
+        "exportDate": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "language": {
+          "$ref": "#/$defs/Lang"
+        },
+        "house": {
+          "type": "object",
+          "required": [
+            "name"
+          ],
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "address": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "askingPrice": {
+              "$ref": "#/$defs/MoneyHuf"
+            },
+            "notes": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "createdAt": {
+              "$ref": "#/$defs/IsoTimestamp"
+            }
+          }
+        },
+        "overallScore": {
+          "type": "number"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Group"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "HouseImage": {
+      "type": "object",
+      "required": [
+        "id",
+        "house_id",
+        "filename"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "house_id": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sort_order": {
+          "type": "integer"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "UploadResult": {
+      "type": "object",
+      "required": [
+        "success"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "id": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "AIConfig": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "AIJobStarted": {
+      "type": "object",
+      "required": [
+        "success"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "message": {
+          "type": "string"
+        },
+        "config": {
+          "type": "object"
+        }
+      },
+      "additionalProperties": true
+    },
+    "AIReportSummary": {
+      "type": "object",
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "running",
+            "completed",
+            "failed"
+          ]
+        },
+        "lang": {
+          "$ref": "#/$defs/Lang"
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "completed_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "AIReport": {
+      "type": "object",
+      "required": [
+        "id",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "ImageAnalysis": {
+      "type": "object",
+      "required": [
+        "success"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "description": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "VisionAnalysis": {
+      "type": "object",
+      "required": [
+        "success",
+        "analysis"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "analysis": {
+          "type": "string"
+        },
+        "imageCount": {
+          "type": "integer"
+        },
+        "analyzedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        }
+      },
+      "additionalProperties": true
+    },
+    "CalculationSummary": {
+      "type": "object",
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "house_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "house_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "updated_at": {
+          "$ref": "#/$defs/IsoTimestamp"
+        }
+      },
+      "additionalProperties": true
+    },
+    "EnergyCalculation": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "parameters",
+        "results"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "houseId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "results": {
+          "type": "object"
+        },
+        "aiAnalysis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        }
+      },
+      "additionalProperties": true
+    },
+    "HeatingCalculation": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "parameters",
+        "results"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "houseId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parameters": {
+          "type": "object"
+        },
+        "results": {
+          "type": "object"
+        },
+        "createdAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        },
+        "updatedAt": {
+          "$ref": "#/$defs/IsoTimestamp"
+        }
+      },
+      "additionalProperties": true
+    },
+    "EnergyItemTemplate": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "wattage"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "name_hu": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "wattage": {
+          "type": "number"
+        },
+        "duty_cycle": {
+          "type": "number"
+        },
+        "daily_hours": {
+          "type": "number"
+        },
+        "category": {
+          "type": "string"
+        },
+        "is_default": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "WindowDoorTemplate": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "width",
+        "height"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string"
+        },
+        "u_value": {
+          "type": "number"
+        },
+        "is_standard": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true
+    },
+    "SaveResult": {
+      "type": "object",
+      "required": [
+        "success",
+        "id"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "CreateResult": {
+      "type": "object",
+      "required": [
+        "success",
+        "id"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "CopyResult": {
+      "type": "object",
+      "required": [
+        "success",
+        "id",
+        "name"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "AIAnalysis": {
+      "type": "object",
+      "required": [
+        "success",
+        "analysis"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "analysis": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "ScrapeResult": {
+      "type": "object",
+      "required": [
+        "success"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "property": {
+          "type": "object"
+        },
+        "cached": {
+          "type": "boolean"
+        },
+        "imported": {
+          "type": "boolean"
+        },
+        "demo": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "CitySearchResult": {
+      "type": "object",
+      "required": [
+        "success",
+        "city",
+        "results",
+        "stats"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "city": {
+          "type": "string"
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "stats": {
+          "type": "object"
+        },
+        "cityInfo": {
+          "type": "object"
+        },
+        "demo": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "CityInfoSearchResult": {
+      "type": "object",
+      "required": [
+        "success",
+        "city",
+        "cityInfo",
+        "source"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "city": {
+          "type": "string"
+        },
+        "cityInfo": {
+          "type": "object"
+        },
+        "source": {
+          "type": "string",
+          "enum": [
+            "AI",
+            "Google Search"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "PropertyAnalysis": {
+      "type": "object",
+      "required": [
+        "success",
+        "analysis"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "analysis": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            },
+            "condition": {
+              "type": "string"
+            },
+            "estimatedValue": {
+              "type": "string"
+            },
+            "pros": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "cons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "investmentScore": {
+              "type": "number"
+            },
+            "recommendation": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "additionalProperties": true
+    },
+    "ReportCreateResult": {
+      "type": "object",
+      "required": [
+        "success",
+        "reportId"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "reportId": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "x-route-contract": [
+    {
+      "method": "GET",
+      "path": "/healthz",
+      "summary": "Liveness/readiness probe.",
+      "response": "Health",
+      "status": "implemented",
+      "params": [],
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/infra/health",
+      "summary": "Aggregate Zephyr-owned infrastructure health (app, PostgreSQL, angelit-mcp, Zephyr, edge).",
+      "response": "InfraHealth",
+      "status": "implemented",
+      "params": [],
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "summary": "Dashboard with house scores and progress.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/houses",
+      "summary": "Houses index.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        },
+        {
+          "name": "q",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "city",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "minPrice",
+          "in": "query",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "maxPrice",
+          "in": "query",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "minSize",
+          "in": "query",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "maxSize",
+          "in": "query",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "rooms",
+          "in": "query",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "type",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "source",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "default": 1
+        },
+        {
+          "name": "pageSize",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "default": 24
+        },
+        {
+          "name": "view",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "list",
+            "map"
+          ],
+          "default": "list"
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/houses",
+      "summary": "Create a house.",
+      "body": [
+        {
+          "name": "name",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "address",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "asking_price",
+          "in": "body",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "description",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "source",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "default": "manual"
+        }
+      ],
+      "response": "redirect:/houses/:id",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/houses/:id",
+      "summary": "House detail.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/houses/:id",
+      "summary": "Update a house.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "body": [
+        {
+          "name": "name",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "address",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "asking_price",
+          "in": "body",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "description",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "source",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "default": "manual"
+        }
+      ],
+      "response": "redirect:/houses/:id",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/houses/:id/delete",
+      "summary": "Delete a house and its answers/images.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "redirect:/houses",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/houses/:id/upload-image",
+      "summary": "Upload a house gallery image (multipart).",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "body": [
+        {
+          "name": "image",
+          "in": "body",
+          "type": "file",
+          "required": true
+        },
+        {
+          "name": "caption",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "UploadResult",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/houses/:id/delete-image/:imageId",
+      "summary": "Delete a house image.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        },
+        {
+          "name": "imageId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "redirect:/houses/:id",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/houses/:id/images",
+      "summary": "JSON list of house images for polling.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "array<HouseImage>",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/guide",
+      "summary": "User guide.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/quiz",
+      "summary": "Quiz landing/house selection.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/quiz/:houseId",
+      "summary": "Quiz group overview.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/quiz/:houseId/results",
+      "summary": "Inspection results.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/quiz/:houseId/:groupId",
+      "summary": "Question group form.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        },
+        {
+          "name": "groupId",
+          "in": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/quiz/:houseId/answer",
+      "summary": "Save one answer (AJAX).",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "body": [
+        {
+          "name": "questionId",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "optionId",
+          "in": "body",
+          "type": "string|array",
+          "required": false
+        },
+        {
+          "name": "notes",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/quiz/:houseId/upload/:questionId",
+      "summary": "Upload a question photo (multipart).",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        },
+        {
+          "name": "questionId",
+          "in": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "body": [
+        {
+          "name": "image",
+          "in": "body",
+          "type": "file",
+          "required": true
+        }
+      ],
+      "response": "UploadResult",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/quiz/:houseId/attach-image/:questionId",
+      "summary": "Attach an existing house image to a question.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        },
+        {
+          "name": "questionId",
+          "in": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "body": [
+        {
+          "name": "filename",
+          "in": "body",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/quiz/:houseId/:groupId",
+      "summary": "Save a whole question group.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        },
+        {
+          "name": "groupId",
+          "in": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "body": [
+        {
+          "name": "option_<questionId>",
+          "in": "body",
+          "type": "string|array",
+          "required": false
+        },
+        {
+          "name": "notes_<questionId>",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "action",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "save",
+            "next"
+          ]
+        },
+        {
+          "name": "nextGroup",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "redirect:/quiz/:houseId[/:nextGroup]",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin",
+      "summary": "Settings page.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/settings",
+      "summary": "Save language and app title.",
+      "body": [
+        {
+          "name": "language",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ]
+        },
+        {
+          "name": "app_title",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "redirect:/admin",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/ai",
+      "summary": "AI configuration page.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/admin/ai",
+      "summary": "Save AI provider configuration.",
+      "body": [
+        {
+          "name": "ai_provider",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "ai_endpoint",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "format": "uri"
+        },
+        {
+          "name": "ai_model",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "ai_api_key",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "redirect:/admin",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/export",
+      "summary": "Export page.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/admin/ai-analysis",
+      "summary": "AI analysis page with optional preselected house.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        },
+        {
+          "name": "house",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "format": "uuid"
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/export",
+      "summary": "Alias of /admin/export.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/ai",
+      "summary": "Alias of /admin/ai-analysis.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        },
+        {
+          "name": "house",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "format": "uuid"
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/export/:houseId/json",
+      "summary": "Inspection JSON export.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "HouseExport",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/export/:houseId/csv",
+      "summary": "Inspection CSV export.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "text/csv",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/export/:houseId/pdf",
+      "summary": "Inspection PDF export (rate limited).",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "application/pdf",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/export/energy/:calcId/pdf",
+      "summary": "Energy calculation PDF export (rate limited).",
+      "params": [
+        {
+          "name": "calcId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "application/pdf",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/config",
+      "summary": "Read AI configuration (API key redacted by convention; never echo).",
+      "response": "AIConfig",
+      "status": "implemented",
+      "params": [],
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/config",
+      "summary": "Write AI configuration.",
+      "body": [
+        {
+          "name": "provider",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "endpoint",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "format": "uri"
+        },
+        {
+          "name": "model",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "apiKey",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/analyze/:houseId",
+      "summary": "Start asynchronous AI report generation.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "AIJobStarted",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/reports/:houseId",
+      "summary": "List AI reports for a house.",
+      "params": [
+        {
+          "name": "houseId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "array<AIReportSummary>",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/ai/report/:reportId",
+      "summary": "Read one AI report with parsed sections.",
+      "params": [
+        {
+          "name": "reportId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "AIReport",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/ai/analyze-image",
+      "summary": "Analyze one image and optionally cache the description (rate limited).",
+      "body": [
+        {
+          "name": "imagePath",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "answerId",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "ImageAnalysis",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "PUT",
+      "path": "/api/answers/:answerId/description",
+      "summary": "Update an answer image description.",
+      "params": [
+        {
+          "name": "answerId",
+          "in": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "body": [
+        {
+          "name": "description",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/api/houses/:id/analyze-vision",
+      "summary": "DeepSeek vision analysis of gallery photos (rate limited).",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "VisionAnalysis",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/houses",
+      "summary": "House list with scores.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "array<House>",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/houses/:id",
+      "summary": "House detail with groups and answers.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "HouseReport",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/energy",
+      "summary": "Energy calculator page.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/energy/save",
+      "summary": "Create or update an energy calculation.",
+      "body": [
+        {
+          "name": "id",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "name",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "houseId",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "parameters",
+          "in": "body",
+          "type": "object|string",
+          "required": true
+        },
+        {
+          "name": "results",
+          "in": "body",
+          "type": "object|string",
+          "required": true
+        }
+      ],
+      "response": "SaveResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/energy/load/:id",
+      "summary": "Load a saved energy calculation.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "EnergyCalculation",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/energy/delete/:id",
+      "summary": "Delete an energy calculation.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/energy/list",
+      "summary": "List energy calculations.",
+      "response": "array<CalculationSummary>",
+      "status": "implemented",
+      "params": [],
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/energy/copy/:id",
+      "summary": "Clone an energy calculation.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "body": [
+        {
+          "name": "name",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "houseId",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "CopyResult",
+      "status": "implemented",
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/energy/items",
+      "summary": "List energy item templates.",
+      "response": "array<EnergyItemTemplate>",
+      "status": "implemented",
+      "params": [],
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/energy/items",
+      "summary": "Create an energy item template.",
+      "body": [
+        {
+          "name": "name",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "name_hu",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "wattage",
+          "in": "body",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "duty_cycle",
+          "in": "body",
+          "type": "number",
+          "required": false,
+          "default": 100
+        },
+        {
+          "name": "daily_hours",
+          "in": "body",
+          "type": "number",
+          "required": false,
+          "default": 0
+        },
+        {
+          "name": "category",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "default": "other"
+        }
+      ],
+      "response": "CreateResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/energy/items/:id/delete",
+      "summary": "Delete a non-default energy item template.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/energy/ai-analysis",
+      "summary": "Generate an AI energy analysis.",
+      "body": [
+        {
+          "name": "parameters",
+          "in": "body",
+          "type": "object|string",
+          "required": true
+        },
+        {
+          "name": "results",
+          "in": "body",
+          "type": "object|string",
+          "required": true
+        },
+        {
+          "name": "lang",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ]
+        },
+        {
+          "name": "calculationId",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "AIAnalysis",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/heating",
+      "summary": "Heating calculator page.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/heating/save",
+      "summary": "Create or update a heating calculation.",
+      "body": [
+        {
+          "name": "id",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "name",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "houseId",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "parameters",
+          "in": "body",
+          "type": "object|string",
+          "required": true
+        },
+        {
+          "name": "results",
+          "in": "body",
+          "type": "object|string",
+          "required": true
+        }
+      ],
+      "response": "SaveResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/heating/load/:id",
+      "summary": "Load a saved heating calculation.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "HeatingCalculation",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/heating/delete/:id",
+      "summary": "Delete a heating calculation.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/heating/list",
+      "summary": "List heating calculations.",
+      "response": "array<CalculationSummary>",
+      "status": "implemented",
+      "params": [],
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/calculators/templates",
+      "summary": "List window/door templates.",
+      "response": "array<WindowDoorTemplate>",
+      "status": "implemented",
+      "params": [],
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/templates",
+      "summary": "Create a window/door template.",
+      "body": [
+        {
+          "name": "name",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "width",
+          "in": "body",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "height",
+          "in": "body",
+          "type": "number",
+          "required": true
+        },
+        {
+          "name": "type",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "default": "double"
+        },
+        {
+          "name": "u_value",
+          "in": "body",
+          "type": "number",
+          "required": false,
+          "default": 2.8
+        }
+      ],
+      "response": "CreateResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/calculators/templates/:id/delete",
+      "summary": "Delete a non-standard template.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/property-finder",
+      "summary": "Property finder index (listings, reports, cities).",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        },
+        {
+          "name": "q",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "city",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "minPrice",
+          "in": "query",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "maxPrice",
+          "in": "query",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "minSize",
+          "in": "query",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "maxSize",
+          "in": "query",
+          "type": "number",
+          "required": false
+        },
+        {
+          "name": "rooms",
+          "in": "query",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "type",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "sort",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "default": 1
+        },
+        {
+          "name": "pageSize",
+          "in": "query",
+          "type": "integer",
+          "required": false,
+          "default": 24
+        },
+        {
+          "name": "view",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "list",
+            "map"
+          ],
+          "default": "list"
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/property-finder/property/:id",
+      "summary": "Scraped property detail.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/property-finder/property/:id/add-to-houses",
+      "summary": "Import a scraped property into houses (legacy GET).",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "redirect:/houses/:houseId",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/property/:id/add-to-houses",
+      "summary": "Import a scraped property into houses.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "redirect:/houses/:houseId",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/property-finder/report/:id",
+      "summary": "Comparison report view.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "PropertyReportView",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/scrape",
+      "summary": "Scrape one ingatlan.com URL.",
+      "body": [
+        {
+          "name": "url",
+          "in": "body",
+          "type": "string",
+          "required": true,
+          "format": "uri",
+          "pattern": "^https://(www\\.)?ingatlan\\.com/"
+        }
+      ],
+      "response": "ScrapeResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/scrape-html",
+      "summary": "Import a browser-saved HTML listing (multipart).",
+      "body": [
+        {
+          "name": "html",
+          "in": "body",
+          "type": "file",
+          "required": true
+        },
+        {
+          "name": "url",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "format": "uri"
+        }
+      ],
+      "response": "ScrapeResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/scrape-demo",
+      "summary": "Create demo property data.",
+      "body": [
+        {
+          "name": "url",
+          "in": "body",
+          "type": "string",
+          "required": false,
+          "format": "uri"
+        }
+      ],
+      "response": "ScrapeResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/search-city",
+      "summary": "Scrape listings for a city.",
+      "body": [
+        {
+          "name": "city",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "maxPages",
+          "in": "body",
+          "type": "integer",
+          "required": false,
+          "default": 1,
+          "minimum": 1,
+          "maximum": 20
+        }
+      ],
+      "response": "CitySearchResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/city-info-search",
+      "summary": "Fetch city context via LLM or Google.",
+      "body": [
+        {
+          "name": "city",
+          "in": "body",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "response": "CityInfoSearchResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/search-city-demo",
+      "summary": "Create demo city search results.",
+      "body": [
+        {
+          "name": "city",
+          "in": "body",
+          "type": "string",
+          "required": true
+        }
+      ],
+      "response": "CitySearchResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/city-info",
+      "summary": "Save/update city info.",
+      "body": [
+        {
+          "name": "city_name",
+          "in": "body",
+          "type": "string",
+          "required": true
+        },
+        {
+          "name": "population",
+          "in": "body",
+          "type": "integer",
+          "required": false
+        },
+        {
+          "name": "gdp_info",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "security_info",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "infrastructure",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "current_mayor",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "previous_mayor",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "general_info",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "Success",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/analyze/:id",
+      "summary": "LLM pre-inspection analysis of a property.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "PropertyAnalysis",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/report",
+      "summary": "Create a comparison report.",
+      "body": [
+        {
+          "name": "title",
+          "in": "body",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "propertyIds",
+          "in": "body",
+          "type": "array<string>",
+          "required": true
+        },
+        {
+          "name": "city",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "ReportCreateResult",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/property-finder/report/:id/pdf",
+      "summary": "Download a comparison report PDF.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "application/pdf",
+      "status": "implemented",
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/property/:id/delete",
+      "summary": "Delete a scraped property.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "redirect:/property-finder",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/report/:id/delete",
+      "summary": "Delete a comparison report.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "response": "redirect:/property-finder",
+      "status": "implemented",
+      "query": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/legal/terms",
+      "summary": "Terms of use.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/legal/privacy",
+      "summary": "Privacy policy.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/legal/cookies",
+      "summary": "Cookie policy.",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "status": "implemented",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/legal/cookie-consent",
+      "summary": "Persist cookie consent and redirect back.",
+      "body": [
+        {
+          "name": "redirect",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "redirect",
+      "status": "implemented",
+      "params": [],
+      "query": []
+    },
+    {
+      "method": "GET",
+      "path": "/alerts",
+      "summary": "Saved alerts/filters (planned, not implemented).",
+      "status": "planned",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        }
+      ],
+      "response": "text/html",
+      "params": [],
+      "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/analytics",
+      "summary": "Analytics/report dashboard (planned, not implemented).",
+      "status": "planned",
+      "query": [
+        {
+          "name": "lang",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "enum": [
+            "hu",
+            "en"
+          ],
+          "default": "hu",
+          "description": "UI and report language; persisted in the session."
+        },
+        {
+          "name": "city",
+          "in": "query",
+          "type": "string",
+          "required": false
+        },
+        {
+          "name": "from",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "format": "date-time"
+        },
+        {
+          "name": "to",
+          "in": "query",
+          "type": "string",
+          "required": false,
+          "format": "date-time"
+        }
+      ],
+      "response": "text/html",
+      "params": [],
+      "body": []
+    }
+  ],
+  "x-global-query": [
+    {
+      "name": "lang",
+      "in": "query",
+      "type": "string",
+      "enum": [
+        "hu",
+        "en"
+      ],
+      "default": "hu",
+      "description": "Global language switch; persists to req.session.lang."
+    }
+  ],
+  "x-examples": [
+    {
+      "schema": "HouseReport",
+      "value": {
+        "generatedAt": "2026-12-10T12:00:00Z",
+        "house": {
+          "id": "11111111-1111-4111-8111-111111111111",
+          "name": "Minta ház",
+          "asking_price": 45000000,
+          "source": "manual",
+          "created_at": "2026-12-01T08:00:00Z",
+          "updated_at": "2026-12-10T08:00:00Z",
+          "overallScore": 72,
+          "progress": 100,
+          "answeredCount": 30,
+          "totalQuestions": 30
+        },
+        "overallScore": 72,
+        "totalQuestions": 30,
+        "groups": [
+          {
+            "id": "structure",
+            "name": "Szerkezet",
+            "score": 70,
+            "answered": 10,
+            "total": 10,
+            "questions": []
+          }
+        ]
+      }
+    },
+    {
+      "schema": "ListingReport",
+      "value": {
+        "generatedAt": "2026-12-10T12:00:00Z",
+        "filters": {
+          "city": "Budapest",
+          "minPrice": 20000000,
+          "sort": "price_asc",
+          "view": "list"
+        },
+        "pagination": {
+          "page": 1,
+          "pageSize": 24,
+          "total": 1,
+          "totalPages": 1
+        },
+        "items": [
+          {
+            "id": "11111111-1111-4111-8111-111111111111",
+            "name": "Minta ház",
+            "source": "manual",
+            "overallScore": 72,
+            "progress": 100
+          }
+        ],
+        "metrics": {
+          "avgScore": 72,
+          "completed": 1,
+          "total": 1
+        }
+      }
+    },
+    {
+      "schema": "MarketReport",
+      "value": {
+        "generatedAt": "2026-12-10T12:00:00Z",
+        "city": "Budapest",
+        "stats": {
+          "avg": 42000000,
+          "median": 41000000,
+          "min": 25000000,
+          "max": 60000000,
+          "count": 12
+        },
+        "listings": []
+      }
+    },
+    {
+      "schema": "Error",
+      "value": {
+        "error": "House not found",
+        "code": "HOUSE_NOT_FOUND"
+      }
+    },
+    {
+      "schema": "InfraHealth",
+      "value": {
+        "status": "ok",
+        "service": "house-hunt",
+        "owner": "zephyr",
+        "checkedAt": "2026-12-10T12:00:00Z",
+        "components": {
+          "app": {
+            "status": "ok"
+          },
+          "database": {
+            "status": "ok"
+          },
+          "angelit": {
+            "status": "ok"
+          },
+          "zephyr": {
+            "status": "ok"
+          },
+          "edge": {
+            "status": "configured"
+          }
+        }
+      }
+    }
+  ]
+}
