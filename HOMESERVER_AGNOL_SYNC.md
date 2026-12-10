@@ -72,6 +72,11 @@ into `house-hunt-db` and redeploy with
 `DATABASE_URL=postgres://house_hunt:<password>@house-hunt-db:5432/house_hunt`
 and `extraDockerNetworks: ["house-hunt-net"]`.
 
+The Angelit persistent volume (`./mcp-data` → `/data`) has already been seeded
+with the deployment metadata and eight pending tasks through
+`scripts/import-agnol-state.mjs --local`; the container reads that SQLite store on
+first start, so no state is lost while Docker is unavailable.
+
 ---
 
 ## 2. Start / heal sequence
