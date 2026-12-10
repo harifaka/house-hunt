@@ -8,10 +8,7 @@
     "test": "jest --forceExit --detectOpenHandles",
     "lint": "eslint .",
     "contract:verify": "node scripts/verify-report-contract.mjs",
-    "contract:test": "jest tests/report-contract.test.js",
-    "infra:up": "bash scripts/start-infra.sh",
-    "db:migrate": "docker compose --env-file .env.infra -f docker-compose.infra.yml run --rm house-hunt-db-migrate",
-    "infra:register": "node scripts/zephyr-register-services.mjs"
+    "contract:test": "jest tests/report-contract.test.js"
   },
   "repository": {
     "type": "git",

@@ -1,26 +1,16 @@
 # House Hunt Workspace Rules
 
-## Model lock
+House Hunt is a **simple web service**. Keep this repository focused on the
+application, its report contract and its database schema. Infrastructure,
+Angelit, deployment orchestration, DNS/TLS and monitoring live in
+**Cloud Zephyr** (`harifaka/cloud-zephyr`).
 
-- Use plain `deepseek/deepseek-v4.1-flash` only. No Pro variant, no fast-mode toggle.
-- The alias is defined in `opencode.jsonc` and points at the provider's
-  `deepseek-flash` model.
+## Application
 
-## Gated execution
-
-- `bash`, `edit`, `webfetch` and every MCP namespace are gated with `ask`.
-- Never invoke Zephyr or `angelit-mcp` implicitly. Call tools by name only when
-  the task requires them.
-- If Zephyr is missing or unhealthy, run `scripts/zephyr-self-reinstall.sh` with
-  gated approval before retrying.
-
-## Zephyr ownership
-
-- The app, `house-hunt-db`, `angelit-mcp`, the `tizedes.com` edge and the Agnol
-  sync hooks are owned by Zephyr through `infra/zephyr/infra.manifest.json`.
-- Production deploy: `zephyr.deploy_github_repo` with
-  `deploymentTarget: "remote"`, `healthPath: "/infra/health"`.
-- Do not change the apex `tizedes.com` record without explicit confirmation.
+- Node.js/Express/EJS service. `npm start`, `npm test`, `npm run lint`.
+- Data layer: PostgreSQL when `DATABASE_URL` is set; Cloudflare D1 fallback.
+- Schema: `db/postgres/001_init.sql` (applied on startup / by Zephyr).
+- Image storage: Cloudflare R2 (`R2_*`); optional for local runs.
 
 ## Contract first
 
@@ -28,19 +18,15 @@
 - Run `npm run contract:verify` before every deploy.
 - New UI filters or report columns must be added to the contract before code.
 
-## Data and secrets
+## Infrastructure lives in Zephyr
 
-- The runtime database is PostgreSQL when `DATABASE_URL` is set; Cloudflare D1 is
-  the legacy fallback.
-- `angelit-mcp` stores state in `/data/angelit.db`; never store raw secrets there.
-- Do not print or commit `.env`, tokens, passwords or MCP keys.
+- Do not add Docker Compose infra, Angelit MCP code, OpenCode agent/skills,
+  deployment scripts, DNS hooks or homeserver sync code to this repository.
+- Production: Zephyr deploy with `healthPath: "/infra/health"` and a
+  Zephyr-provisioned or independent PostgreSQL `DATABASE_URL`.
+- The independent `house-hunt-db`, `angelit-mcp`, `start-infra.sh`,
+  `docker-compose.infra.yml` and `HOMESERVER_AGNOL_SYNC.md` are owned by Zephyr.
 
-## Verification
+## Secrets
 
-```bash
-npm run contract:verify
-npm test
-npm run lint
-bash -n scripts/*.sh
-python3 -m py_compile mcp-angelit/server.py mcp-angelit/dynamic_tools/*.py
-```
+- Never print or commit `.env`, tokens, passwords or database URLs.

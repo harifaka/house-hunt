@@ -28,15 +28,8 @@ question-checklist
 Dockerfile
 .dockerignore
 
-# Infrastructure / agent scaffolding (not part of the web runtime)
-mcp-angelit
-mcp-data
-infra-data
-infra
-.opencode
+# Non-runtime documentation and tooling
 scripts
-docker-compose.infra.yml
-opencode.jsonc
 REPORT_CONTRACT.md
-HOMESERVER_AGNOL_SYNC.md
 report-contract.schema.json
+AGENTS.md
