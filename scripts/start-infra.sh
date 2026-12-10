@@ -104,6 +104,9 @@ PUBLIC_URL="${PUBLIC_URL:-https://tizedes.com}" \
 ZEPHYR_HEALTH_URL="${ZEPHYR_HEALTH_URL:-https://zephyr.tizedes.com/healthz}" \
 node scripts/zephyr-register-services.mjs || warn "registration produced warnings (see infra-data/zephyr-registration.json)"
 
+log "importing deployment metadata and pending tasks into $MCP_CONTAINER"
+node scripts/import-agnol-state.mjs || warn "could not import the Agnol seed; run scripts/import-agnol-state.mjs manually"
+
 log "infrastructure ready"
 docker ps --filter "name=$DB_CONTAINER" --filter "name=$MCP_CONTAINER" --format '  {{.Names}}\t{{.Status}}\t{{.Image}}'
 cat <<EOF

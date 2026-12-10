@@ -168,7 +168,40 @@
       "DEEPSEEK_API_KEY"
     ]
   },
+  "deployment": {
+    "service": "house-hunt",
+    "url": "https://house-hunt.tizedes.com",
+    "health": "https://house-hunt.tizedes.com/infra/health",
+    "zephyrJobId": "dmxi3swz4je8xp4",
+    "container": "zephyr-app-house-hunt",
+    "commit": "08c030a",
+    "deployedAt": "2026-12-10T22:03:39.731Z",
+    "database": {
+      "provider": "zephyr-local-postgres",
+      "database": "app_house_hunt",
+      "independentContainer": "house-hunt-db",
+      "independentContainerStatus": "pending host start-infra"
+    },
+    "edge": {
+      "mode": "cloudflare-proxied",
+      "apexChanged": false
+    }
+  },
   "pending": [
+    {
+      "id": "independent-db-cutover",
+      "title": "Start house-hunt-db and switch DATABASE_URL to the independent container",
+      "status": "pending",
+      "target": "database",
+      "detail": "The live app currently uses Zephyr's dedicated database app_house_hunt on the shared home-server PostgreSQL. Run start-infra.sh, migrate the data, then redeploy with DATABASE_URL=postgres://house_hunt:<password>@house-hunt-db:5432/house_hunt and extraDockerNetworks=[house-hunt-net]."
+    },
+    {
+      "id": "angelit-start",
+      "title": "Start angelit-mcp and import infra/agnol/seed-state.json",
+      "status": "pending",
+      "target": "mcp",
+      "detail": "start-infra.sh starts the container and runs scripts/import-agnol-state.mjs."
+    },
     {
       "id": "env-secrets",
       "title": "Provision R2 credentials and rotate production secrets",

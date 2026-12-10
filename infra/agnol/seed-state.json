@@ -1,0 +1,85 @@
+{
+  "deployment": {
+    "service": "house-hunt",
+    "container": "zephyr-app-house-hunt",
+    "url": "https://house-hunt.tizedes.com",
+    "apexUrl": "https://tizedes.com",
+    "health": "https://house-hunt.tizedes.com/infra/health",
+    "zephyrJobId": "dmxi3swz4je8xp4",
+    "githubRepo": "harifaka/house-hunt",
+    "branch": "feat/house-hunt-deploy-and-angelit",
+    "commit": "08c030a",
+    "deployedAt": "2026-12-10T22:03:39.731Z",
+    "owner": "zephyr",
+    "database": {
+      "provider": "zephyr-local-postgres",
+      "database": "app_house_hunt",
+      "user": "app_house_hunt",
+      "host": "postgres:5432",
+      "independentContainer": "house-hunt-db",
+      "independentContainerStatus": "pending start-infra on the Agnol host"
+    },
+    "mcp": {
+      "container": "angelit-mcp",
+      "status": "pending start-infra on the Agnol host"
+    },
+    "edge": {
+      "mode": "cloudflare-proxied",
+      "record": "house-hunt.tizedes.com CNAME 2252b5bb-d8f3-4a26-9320-07f10a5d69d1.cfargotunnel.com",
+      "tls": "cloudflare+traefik",
+      "apexChanged": false
+    }
+  },
+  "tasks": [
+    {
+      "id": "independent-db-cutover",
+      "title": "Start house-hunt-db and switch DATABASE_URL from the shared Postgres to the independent container",
+      "status": "pending",
+      "target": "database",
+      "detail": "Run scripts/start-infra.sh on the Agnol host, then redeploy with DATABASE_URL=postgres://house_hunt:<password>@house-hunt-db:5432/house_hunt and extraDockerNetworks=[house-hunt-net]. Migrate data from app_house_hunt if needed."
+    },
+    {
+      "id": "angelit-start",
+      "title": "Start angelit-mcp and import infra/agnol/seed-state.json",
+      "status": "pending",
+      "target": "mcp",
+      "detail": "start-infra.sh starts the container and runs scripts/import-agnol-state.mjs."
+    },
+    {
+      "id": "env-secrets",
+      "title": "Provision R2 credentials and rotate production secrets",
+      "status": "pending",
+      "target": "zephyr"
+    },
+    {
+      "id": "webhooks",
+      "title": "Configure deploy and health webhooks (Discord/Slack/GitHub)",
+      "status": "pending",
+      "target": "zephyr"
+    },
+    {
+      "id": "backups",
+      "title": "Schedule nightly pg_dump and test a restore",
+      "status": "pending",
+      "target": "database"
+    },
+    {
+      "id": "cron",
+      "title": "Schedule agnol-sync and Zephyr health probe",
+      "status": "pending",
+      "target": "agnol"
+    },
+    {
+      "id": "apex-cutover",
+      "title": "Apex tizedes.com cutover (deferred by user choice)",
+      "status": "pending",
+      "target": "edge"
+    },
+    {
+      "id": "map-saved-alerts-analytics",
+      "title": "Implement map view, saved alerts/filters and analytics views",
+      "status": "pending",
+      "target": "app"
+    }
+  ]
+}

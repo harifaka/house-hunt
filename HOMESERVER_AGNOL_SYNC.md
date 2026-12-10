@@ -52,6 +52,26 @@ the whole stack.
 The database is intentionally **not** embedded in the app image or in Angelit's
 SQLite store. It can be backed up, migrated, or restarted independently.
 
+## 1.1 Current live state (2026-12-10)
+
+| Item | Value |
+| --- | --- |
+| Live URL | `https://house-hunt.tizedes.com` |
+| Health | `https://house-hunt.tizedes.com/infra/health` → `status: ok` |
+| Zephyr job | `dmxi3swz4je8xp4` (succeeded) |
+| Container | `zephyr-app-house-hunt` (running, 0 restarts) |
+| Commit | `08c030a` |
+| Database | Zephyr-provisioned `app_house_hunt` on the shared home-server PostgreSQL |
+| MCP | `angelit-mcp` pending `start-infra.sh` on the Agnol host |
+| Edge | Cloudflare-proxied CNAME to the tunnel; apex `tizedes.com` unchanged |
+
+The app was deployed before the independent `house-hunt-db` container could be
+started because the OpenCode container has no Docker socket or host SSH key.
+Once `scripts/start-infra.sh` runs on the Agnol host, migrate `app_house_hunt`
+into `house-hunt-db` and redeploy with
+`DATABASE_URL=postgres://house_hunt:<password>@house-hunt-db:5432/house_hunt`
+and `extraDockerNetworks: ["house-hunt-net"]`.
+
 ---
 
 ## 2. Start / heal sequence
@@ -232,6 +252,8 @@ docker compose --env-file .env.infra -f docker-compose.infra.yml run --rm house-
 
 | ID | Task | Owner | Status |
 | --- | --- | --- | --- |
+| `independent-db-cutover` | Start `house-hunt-db` and switch `DATABASE_URL` from shared Postgres | database | pending |
+| `angelit-start` | Start `angelit-mcp` and import `infra/agnol/seed-state.json` | mcp | pending |
 | `env-secrets` | Provision R2 credentials and rotate production secrets | zephyr | pending |
 | `webhooks` | Configure deploy + health webhooks (Discord/Slack/GitHub) | zephyr | pending |
 | `backups` | Schedule nightly `pg_dump` and test a restore | database | pending |
