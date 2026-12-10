@@ -1,8 +1,17 @@
 node_modules/
 coverage/
 *.log
+__pycache__/
+*.pyc
 
 # Local configuration and secrets
 .env
 .env.*
 !.env.example
+!.env.infra.example
+
+# Local infrastructure state (volumes, backups, registration receipts)
+infra-data/*
+!infra-data/.gitkeep
+mcp-data/*
+!mcp-data/.gitkeep

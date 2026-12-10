@@ -1,4 +1,9 @@
 const { AsyncLocalStorage } = require('node:async_hooks');
+const {
+  getPgDb,
+  initPgDb,
+  isPostgresConfigured
+} = require('./database-pg');
 
 /**
  * Database access layer backed by the Cloudflare D1 HTTP REST API.
@@ -51,6 +56,7 @@ function getD1Config() {
 }
 
 function isD1Configured() {
+  if (isPostgresConfigured()) return false;
   try {
     getD1Config();
     return true;
@@ -275,6 +281,7 @@ function splitSqlStatements(sql) {
  * instance is reused across requests; `close()` is a no-op.
  */
 async function getDb() {
+  if (isPostgresConfigured()) return getPgDb();
   if (!sharedConnection) sharedConnection = new D1Connection();
   return sharedConnection;
 }
@@ -464,6 +471,11 @@ async function getTableColumns(db, table) {
  * Runs automatically on startup, so a fresh D1 database bootstraps itself.
  */
 async function initDb() {
+  if (isPostgresConfigured()) {
+    await initPgDb();
+    return;
+  }
+
   const db = await getDb();
 
   await db.exec(SCHEMA_SQL);
@@ -596,6 +608,7 @@ module.exports = {
   initDb,
   getD1Config,
   isD1Configured,
+  isPostgresConfigured,
   normalizeParams,
   splitSqlStatements,
   SCHEMA_SQL

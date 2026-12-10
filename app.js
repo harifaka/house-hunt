@@ -35,8 +35,80 @@ app.get('/healthz', (_req, res) => {
   const ready = dbState === 'ready';
   res.status(ready ? 200 : 503).json({
     status: ready ? 'ok' : dbState,
-    database: 'cloudflare-d1',
+    database: process.env.DATABASE_URL ? 'postgres' : 'cloudflare-d1',
     storage: 'cloudflare-r2'
+  });
+});
+
+// Aggregate infrastructure health. Zephyr's uptime monitor points at this path
+// so the independent database, angelit-mcp and the app are all covered by one
+// registered service profile while remaining separately owned containers.
+app.get('/infra/health', async (_req, res) => {
+  const checkedAt = new Date().toISOString();
+  const components = {};
+  let criticalFailure = dbState !== 'ready';
+
+  components.app = {
+    status: dbState === 'ready' ? 'ok' : 'degraded',
+    version: process.env.APP_VERSION || '1.0.0',
+    commit: process.env.GIT_COMMIT || null,
+    uptimeSeconds: Math.round(process.uptime())
+  };
+
+  try {
+    const db = await getDb();
+    await db.prepare('SELECT 1 AS ok').get();
+    components.database = {
+      status: 'ok',
+      engine: process.env.DATABASE_URL ? 'postgres' : 'cloudflare-d1',
+      host: process.env.DATABASE_URL ? 'house-hunt-db' : 'api.cloudflare.com'
+    };
+  } catch (error) {
+    criticalFailure = true;
+    components.database = { status: 'error', error: error.message };
+  }
+
+  const angelitUrl = process.env.ANGELIT_HEALTH_URL;
+  if (angelitUrl) {
+    try {
+      const response = await fetch(angelitUrl, { signal: AbortSignal.timeout(3000) });
+      const body = await response.json().catch(() => ({}));
+      components.angelit = {
+        status: response.ok ? 'ok' : 'error',
+        url: angelitUrl,
+        version: body.version || null
+      };
+      if (!response.ok) criticalFailure = true;
+    } catch (error) {
+      criticalFailure = true;
+      components.angelit = { status: 'error', url: angelitUrl, error: error.message };
+    }
+  } else {
+    components.angelit = { status: 'unknown', reason: 'ANGELIT_HEALTH_URL not configured' };
+  }
+
+  const zephyrUrl = process.env.ZEPHYR_HEALTH_URL || 'https://zephyr.tizedes.com/healthz';
+  try {
+    const response = await fetch(zephyrUrl, { signal: AbortSignal.timeout(3000) });
+    components.zephyr = { status: response.ok ? 'ok' : 'error', url: zephyrUrl, httpStatus: response.status };
+    if (!response.ok && process.env.ZEPHYR_CRITICAL === 'true') criticalFailure = true;
+  } catch (error) {
+    components.zephyr = { status: 'error', url: zephyrUrl, error: error.message };
+    if (process.env.ZEPHYR_CRITICAL === 'true') criticalFailure = true;
+  }
+
+  components.edge = {
+    status: process.env.PUBLIC_URL ? 'configured' : 'unknown',
+    url: process.env.PUBLIC_URL || null,
+    zone: process.env.ZEPHYR_ZONE || null
+  };
+
+  res.status(criticalFailure ? 503 : 200).json({
+    status: criticalFailure ? 'degraded' : 'ok',
+    service: 'house-hunt',
+    owner: 'zephyr',
+    checkedAt,
+    components
   });
 });
 

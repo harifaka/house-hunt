@@ -55,6 +55,23 @@ module.exports = [
     },
   },
   {
-    ignores: ["node_modules/", "db/", "uploads/", "coverage/"],
+    files: ["scripts/**/*.mjs"],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: "module",
+      globals: {
+        process: "readonly",
+        console: "readonly",
+        fetch: "readonly",
+        AbortSignal: "readonly",
+        URL: "readonly",
+        URLSearchParams: "readonly",
+        Buffer: "readonly",
+        setTimeout: "readonly",
+      },
+    },
+  },
+  {
+    ignores: ["node_modules/", "db/", "uploads/", "coverage/", "mcp-data/", "infra-data/"],
   },
 ];

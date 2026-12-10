@@ -1,0 +1,125 @@
+# Unified House Hunt infrastructure.
+#
+# Every component is owned by Zephyr through infra/zephyr/infra.manifest.json and
+# the aggregate /infra/health probe. The database is a standalone container so it
+# can be backed up, migrated or restarted without touching the app or angelit-mcp.
+#
+# Usage (on the Agnol homeserver):
+#   cp .env.infra.example .env.infra     # set strong passwords
+#   ./scripts/start-infra.sh
+name: house-hunt-infra
+
+services:
+  house-hunt-db:
+    image: postgres:16-alpine
+    container_name: house-hunt-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${HOUSE_HUNT_DB_NAME:-house_hunt}
+      POSTGRES_USER: ${HOUSE_HUNT_DB_USER:-house_hunt}
+      POSTGRES_PASSWORD: ${HOUSE_HUNT_DB_PASSWORD:?set HOUSE_HUNT_DB_PASSWORD in .env.infra}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=128MB
+    volumes:
+      - ./infra-data/postgres:/var/lib/postgresql/data
+      - ./db/postgres:/migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - house-hunt-net
+    ports:
+      # Loopback only: backups and migrations run on the homeserver itself.
+      - "127.0.0.1:${HOUSE_HUNT_DB_PORT:-55432}:5432"
+
+  house-hunt-db-migrate:
+    image: postgres:16-alpine
+    restart: "no"
+    depends_on:
+      house-hunt-db:
+        condition: service_healthy
+    environment:
+      PGHOST: house-hunt-db
+      PGPORT: "5432"
+      PGDATABASE: ${HOUSE_HUNT_DB_NAME:-house_hunt}
+      PGUSER: ${HOUSE_HUNT_DB_USER:-house_hunt}
+      PGPASSWORD: ${HOUSE_HUNT_DB_PASSWORD:?set HOUSE_HUNT_DB_PASSWORD in .env.infra}
+    volumes:
+      - ./db/postgres:/migrations:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        psql -v ON_ERROR_STOP=1 -f /migrations/001_init.sql
+        echo "house-hunt-db migrations applied"
+    networks:
+      - house-hunt-net
+
+  angelit-mcp:
+    build:
+      context: ./mcp-angelit
+      dockerfile: Dockerfile
+    image: house-hunt/angelit-mcp:local
+    container_name: angelit-mcp
+    restart: unless-stopped
+    depends_on:
+      house-hunt-db:
+        condition: service_healthy
+    environment:
+      ANGELIT_DATA_DIR: /data
+      ANGELIT_DYNAMIC_TOOLS_DIR: /app/dynamic_tools
+      ANGELIT_HEALTH_PORT: "8787"
+    volumes:
+      - ./mcp-data:/data
+      - ./mcp-angelit/dynamic_tools:/app/dynamic_tools
+    expose:
+      - "8787"
+    networks:
+      - house-hunt-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Optional local full-stack app. Zephyr owns the production container
+  # (zephyr-app-house-hunt); enable this profile only for troubleshooting.
+  house-hunt:
+    profiles: ["app"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: house-hunt/app:local
+    container_name: house-hunt-local
+    restart: unless-stopped
+    depends_on:
+      house-hunt-db:
+        condition: service_healthy
+      angelit-mcp:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgres://${HOUSE_HUNT_DB_USER:-house_hunt}:${HOUSE_HUNT_DB_PASSWORD:?set HOUSE_HUNT_DB_PASSWORD in .env.infra}@house-hunt-db:5432/${HOUSE_HUNT_DB_NAME:-house_hunt}
+      SESSION_SECRET: ${SESSION_SECRET:-local-development-only-change-me}
+      ANGELIT_HEALTH_URL: http://angelit-mcp:8787/health
+      ZEPHYR_HEALTH_URL: https://zephyr.tizedes.com/healthz
+    ports:
+      - "8080:8080"
+    networks:
+      - house-hunt-net
+
+networks:
+  house-hunt-net:
+    name: house-hunt-net
+    driver: bridge
