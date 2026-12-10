@@ -3,7 +3,7 @@ const path = require('path');
 const session = require('express-session');
 const crypto = require('crypto');
 const { initDb, getDb } = require('./src/database');
-const { publicUrlFor } = require('./src/image-service');
+const { publicUrlFor, getImageBlob } = require('./src/image-service');
 const { logger } = require('./src/logger');
 
 const app = express();
@@ -112,6 +112,24 @@ app.get('/infra/health', async (_req, res) => {
     checkedAt,
     components
   });
+});
+
+// Database-backed image/document bytes for the self-contained storage fallback.
+app.get('/images/:id', async (req, res, next) => {
+  try {
+    const image = await getImageBlob(req.params.id);
+    if (!image || !image.data) {
+      res.status(404).json({ error: 'Image not found' });
+      return;
+    }
+    const buffer = Buffer.from(image.data, 'base64');
+    res.set('Content-Type', image.content_type || 'application/octet-stream');
+    res.set('Content-Length', String(buffer.length));
+    res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(buffer);
+  } catch (error) {
+    next(error);
+  }
 });
 
 // Middleware

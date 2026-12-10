@@ -388,6 +388,15 @@ const SCHEMA_SQL = `
     created_at TEXT DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS image_blobs (
+    id TEXT PRIMARY KEY,
+    filename TEXT,
+    content_type TEXT,
+    size INTEGER,
+    data TEXT NOT NULL,
+    created_at TEXT DEFAULT (datetime('now'))
+  );
+
   CREATE TABLE IF NOT EXISTS audit_logs (
     id TEXT PRIMARY KEY,
     level TEXT NOT NULL DEFAULT 'info',

@@ -37,7 +37,7 @@ build in both cases.
 | --- | --- | --- | --- | --- | --- | --- |
 | `lang` | query | string | no | `hu` | `hu` or `en` | lowercase two-letter code; session-backed |
 
-### 1.2 Route inventory (implemented: 81)
+### 1.2 Route inventory (implemented: 82)
 
 Legend: **P** = path parameter, **Q** = query parameter, **B** = body field.
 All page routes render EJS and are `GET` unless stated.
@@ -62,6 +62,7 @@ All page routes render EJS and are `GET` unless stated.
 | POST | `/houses/:id/upload-image` | P `id`; multipart `image` (required), `caption` | `200 { success, id, filename, url, provider }`; `400` no file; `404` no house |
 | POST | `/houses/:id/delete-image/:imageId` | P `id`, `imageId` | `302 /houses/:id` |
 | GET | `/api/houses/:id/images` | P `id` | `array<HouseImage>` with `url` |
+| GET | `/images/:id` | P `id` | Raw image/document bytes (`Content-Type`, immutable cache); `404` JSON when missing |
 | GET | `/guide` | Q `lang` | Guide HTML |
 
 #### Inspection quiz
@@ -280,6 +281,13 @@ Response:
 `database` and `angelit` (when `ANGELIT_HEALTH_URL` is set) are critical. `zephyr`
 is informational unless `ZEPHYR_CRITICAL=true`.
 
+### 2.7 Image/document storage fallback
+
+`storeImage` prefers R2, then `IMGBB_API_KEY`, then the `image_blobs` table. The
+database fallback returns `{ provider: "database", url: "/images/<uuid>" }`; the
+bytes are served by `GET /images/:id` with the stored `Content-Type` and
+immutable cache headers. Delete removes the `image_blobs` row.
+
 ---
 
 ## 3. Canonical filter state (listings, future map, analytics, MCP)
@@ -359,7 +367,8 @@ limited).
 - `houses.id` is a UUID; `houses.source` ∈ `manual|scraped`.
 - `answers` is unique on `(house_id, question_id)`; `option_id` supports
   comma-separated multi-choice IDs.
-- `house_images.filename` may be an R2 object key or an external URL (scraped).
+- `house_images.filename` may be an R2 object key, an imgbb URL, a scraped external URL, or `/images/<id>` for the database fallback.
+- `image_blobs` stores base64 bytes with `content_type` and `size`; it is the always-available storage fallback when R2/imgbb credentials are absent.
 - `scraped_properties.url` is unique and nullable (HTML/demo imports).
 - `property_reports.property_ids` is a JSON array of scraped property IDs.
 - `city_info.city_name` is unique.
@@ -395,7 +404,7 @@ npm run contract:verify
 The verifier:
 
 1. Scans `app.js` mounts and `src/routes/*.js` for `router.get/post/put/delete`.
-2. Compares the actual 81 routes with `x-route-contract`.
+2. Compares the actual 82 routes with `x-route-contract`.
 3. Requires every `:path` parameter to be declared with a type and required flag.
 4. Requires every `req.query.*` key to be documented.
 5. Validates every `x-examples` entry against its `$defs` schema.

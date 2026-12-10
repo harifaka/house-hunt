@@ -13,6 +13,11 @@ Set `DATABASE_URL=postgres://user:pass@house-hunt-db:5432/house_hunt` to use the
 standalone PostgreSQL container. The app applies `db/postgres/001_init.sql` on
 startup. Without `DATABASE_URL` the original Cloudflare D1 adapter is used.
 
+Uploads work without R2 credentials: `IMAGE_STORAGE=auto` (default) uses R2 when
+configured, then imgbb, then the PostgreSQL `image_blobs` table. Set
+`IMAGE_STORAGE=database` to force the self-contained fallback; uploaded bytes are
+served by `GET /images/:id`.
+
 For the unified homeserver stack, see the **Cloud Zephyr** repository
 (`harifaka/cloud-zephyr`): `docker-compose.infra.yml`, `scripts/start-infra.sh`
 and `HOMESERVER_AGNOL_SYNC.md` live there. House Hunt stays a simple service.

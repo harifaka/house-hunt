@@ -1,19 +1,26 @@
 /**
- * Image storage backed by a Cloudflare R2 bucket (S3-compatible API).
+ * Image and document storage.
  *
- * Uploads are held in memory by multer and streamed straight to R2, so the
- * container never touches the local filesystem. Public URLs are derived from
- * R2_PUBLIC_DOMAIN (an R2 public bucket domain or a custom domain).
+ * Order of preference:
+ *   1. Cloudflare R2 when R2_* is configured (production scale).
+ *   2. imgbb when IMGBB_API_KEY is injected by Zephyr.
+ *   3. PostgreSQL/D1 `image_blobs` (self-contained fallback; always available
+ *      with the service database, so uploads never depend on extra secrets).
+ *
+ * Uploads are held in memory by multer. Public URLs are absolute for R2/imgbb
+ * and `/images/<id>` for the database fallback.
  */
 
 const crypto = require('crypto');
 const path = require('path');
 const multer = require('multer');
 const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
+const { getDb } = require('./database');
 
 const ALLOWED_MIME_TYPES = /^image\/(jpeg|png|gif|webp|bmp|svg\+xml)$/;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 const DEFAULT_OBJECT_KEY_PREFIX = 'house-hunt/images';
+const DB_IMAGE_PREFIX = 'db:';
 
 let cachedClient = null;
 let cachedClientSignature = '';
@@ -110,6 +117,8 @@ const upload = multer({
 function publicUrlFor(fileNameOrKey) {
   if (!fileNameOrKey) return '';
   const value = String(fileNameOrKey);
+  const databaseId = parseDbImageRef(value);
+  if (databaseId) return `/images/${databaseId}`;
   if (/^https?:\/\//i.test(value) || value.startsWith('data:')) return value;
 
   const key = value.replace(/^\/+/, '').replace(/^uploads\//, '');
@@ -135,11 +144,15 @@ function buildObjectKey(originalName) {
 }
 
 /**
- * Upload an in-memory image buffer to R2.
+ * Store an in-memory image buffer.
+ *
+ * R2 is used when configured; otherwise imgbb when Zephyr injects a key; the
+ * database is the always-available fallback. A deployment is therefore never
+ * unable to serve uploads just because R2 credentials are absent.
  *
  * @param {object} file - multer file object (memory storage: has .buffer)
  * @param {object} [options]
- * @param {string} [options.key] - explicit object key
+ * @param {string} [options.key] - explicit R2 object key
  * @returns {Promise<{key: string, filename: string, url: string, thumbUrl: string, provider: string, size: number}>}
  */
 async function storeImage(file, options = {}) {
@@ -147,6 +160,27 @@ async function storeImage(file, options = {}) {
     throw new Error('No image buffer received (multer must use memory storage)');
   }
 
+  const mode = (process.env.IMAGE_STORAGE || 'auto').toLowerCase();
+  if (mode === 'database' || mode === 'db') return storeImageInDatabase(file);
+  if (mode === 'imgbb') {
+    if (!process.env.IMGBB_API_KEY) throw new Error('IMAGE_STORAGE=imgbb but IMGBB_API_KEY is not set');
+    return storeImageInImgbb(file);
+  }
+  if (mode === 'r2') {
+    if (!isR2Configured()) throw new Error('IMAGE_STORAGE=r2 but R2_* is not configured');
+    return storeImageInR2(file, options);
+  }
+
+  if (isR2Configured()) {
+    return storeImageInR2(file, options);
+  }
+  if (process.env.IMGBB_API_KEY) {
+    return storeImageInImgbb(file);
+  }
+  return storeImageInDatabase(file);
+}
+
+async function storeImageInR2(file, options) {
   const config = getR2Config();
   const key = options.key || buildObjectKey(file.originalname);
   const contentType = file.mimetype || 'application/octet-stream';
@@ -171,12 +205,93 @@ async function storeImage(file, options = {}) {
   };
 }
 
+async function storeImageInImgbb(file) {
+  const form = new FormData();
+  form.append('image', file.buffer.toString('base64'));
+  if (file.originalname) form.append('name', path.basename(file.originalname));
+
+  const response = await fetch(
+    `https://api.imgbb.com/1/upload?key=${encodeURIComponent(process.env.IMGBB_API_KEY)}`,
+    { method: 'POST', body: form, signal: AbortSignal.timeout(30000) }
+  );
+  const payload = await response.json().catch(() => null);
+  if (!response.ok || !payload || payload.success !== true || !payload.data) {
+    throw new Error(`imgbb upload failed (HTTP ${response.status})`);
+  }
+
+  const url = payload.data.url || payload.data.display_url;
+  if (!url) throw new Error('imgbb upload returned no URL');
+  return {
+    key: url,
+    filename: url,
+    url,
+    thumbUrl: (payload.data.thumb && payload.data.thumb.url) || url,
+    provider: 'imgbb',
+    size: file.size
+  };
+}
+
+async function storeImageInDatabase(file) {
+  const db = await getDb();
+  const id = crypto.randomUUID();
+  const url = `/images/${id}`;
+  try {
+    await db.prepare(
+      'INSERT INTO image_blobs (id, filename, content_type, size, data) VALUES (?, ?, ?, ?, ?)'
+    ).run(
+      id,
+      file.originalname || null,
+      file.mimetype || 'application/octet-stream',
+      file.size || file.buffer.length,
+      file.buffer.toString('base64')
+    );
+  } finally {
+    await db.close();
+  }
+
+  return {
+    key: `${DB_IMAGE_PREFIX}${id}`,
+    filename: url,
+    url,
+    thumbUrl: url,
+    provider: 'database',
+    size: file.size || file.buffer.length
+  };
+}
+
+/** Load a database-backed image/document for GET /images/:id. */
+async function getImageBlob(id) {
+  if (!id) return null;
+  const db = await getDb();
+  try {
+    return await db.prepare(
+      'SELECT id, filename, content_type, size, data FROM image_blobs WHERE id = ?'
+    ).get(id);
+  } finally {
+    await db.close();
+  }
+}
+
 /**
- * Delete an object from R2. Accepts an R2 key, a public URL, or a legacy
- * `/uploads/<name>` path. Failures are swallowed by callers when best-effort.
+ * Delete an object from R2 or an `image_blobs` row. Accepts an R2 key, a public
+ * URL, a `db:<id>` key or `/images/<id>`. Failures are swallowed by callers when
+ * best-effort.
  */
 async function deleteImage(fileNameOrUrl) {
   if (!fileNameOrUrl) return false;
+
+  const databaseId = parseDbImageRef(fileNameOrUrl);
+  if (databaseId) {
+    const db = await getDb();
+    try {
+      const result = await db.prepare('DELETE FROM image_blobs WHERE id = ?').run(databaseId);
+      return (result.changes || 0) > 0;
+    } finally {
+      await db.close();
+    }
+  }
+
+  if (!isR2Configured()) return false;
 
   const config = getR2Config();
   const key = objectKeyFrom(fileNameOrUrl, config.publicDomain);
@@ -186,6 +301,15 @@ async function deleteImage(fileNameOrUrl) {
     Key: key
   }));
   return true;
+}
+
+function parseDbImageRef(value) {
+  const text = String(value);
+  if (text.startsWith(DB_IMAGE_PREFIX)) {
+    return text.slice(DB_IMAGE_PREFIX.length) || null;
+  }
+  const match = text.match(/^\/images\/([A-Za-z0-9-]+)$/);
+  return match ? match[1] : null;
 }
 
 function objectKeyFrom(fileNameOrUrl, publicDomain) {
@@ -223,6 +347,7 @@ module.exports = {
   upload,
   storeImage,
   deleteImage,
+  getImageBlob,
   publicUrlFor,
   getR2Config,
   isR2Configured,

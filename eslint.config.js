@@ -23,6 +23,7 @@ module.exports = [
         URLSearchParams: "readonly",
         AbortSignal: "readonly",
         fetch: "readonly",
+        FormData: "readonly",
         describe: "readonly",
         it: "readonly",
         test: "readonly",
