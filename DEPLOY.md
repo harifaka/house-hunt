@@ -4,9 +4,17 @@ House Hunt is a **stateless** Node.js/Express application designed for container
 an ephemeral filesystem, such as Google Cloud Run. Nothing is persisted inside the
 container:
 
-- **Cloudflare D1** (over the HTTP REST API) stores all relational data.
+- **PostgreSQL** (preferred on the Agnol/Zephyr home server) or **Cloudflare D1**
+  (legacy/fallback) stores all relational data.
 - **Cloudflare R2** (S3-compatible API) stores every uploaded photo.
-- The container image only contains code and read-only assets (`views/`, `public/`, `data/`, `fonts/`).
+- The container image only contains code and read-only assets (`views/`, `public/`, `data/`, `fonts/`, `db/postgres/`).
+
+Set `DATABASE_URL=postgres://user:pass@house-hunt-db:5432/house_hunt` to use the
+standalone PostgreSQL container. The app applies `db/postgres/001_init.sql` on
+startup. Without `DATABASE_URL` the original Cloudflare D1 adapter is used.
+
+For the unified homeserver stack, see `docker-compose.infra.yml`,
+`scripts/start-infra.sh` and `HOMESERVER_AGNOL_SYNC.md`.
 
 ---
 
