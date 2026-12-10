@@ -1,0 +1,32 @@
+services:
+  angelit-mcp:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: house-hunt/angelit-mcp:local
+    container_name: angelit-mcp
+    restart: unless-stopped
+    environment:
+      ANGELIT_DATA_DIR: /data
+      ANGELIT_DYNAMIC_TOOLS_DIR: /app/dynamic_tools
+      ANGELIT_HEALTH_PORT: "8787"
+    volumes:
+      # Persistent state survives container rebuilds.
+      - ../mcp-data:/data
+      # Angelit writes/overwrites tool plugins here; a rebuild loads them.
+      - ./dynamic_tools:/app/dynamic_tools
+    expose:
+      - "8787"
+    networks:
+      - house-hunt-net
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/health', timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  house-hunt-net:
+    name: house-hunt-net
+    driver: bridge
