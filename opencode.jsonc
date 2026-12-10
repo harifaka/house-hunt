@@ -53,7 +53,7 @@
       // self-reinstall hook. The stdio bridge keeps MCP_API_KEY out of this file.
       "zephyr": {
         "type": "local",
-        "command": ["node", "/root/.config/opencode/bin/cloud-zephyr-mcp.mjs"],
+        "command": ["node", "./scripts/zephyr-mcp-bridge.mjs"],
         "environment": {
           "CLOUD_ZEPHYR_ENV_FILE": "/workspace/zephyr/.env",
           "CLOUD_ZEPHYR_MCP_URL": "https://zephyr.tizedes.com/mcp"
