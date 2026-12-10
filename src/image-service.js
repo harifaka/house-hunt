@@ -118,7 +118,10 @@ function publicUrlFor(fileNameOrKey) {
   if (!fileNameOrKey) return '';
   const value = String(fileNameOrKey);
   const databaseId = parseDbImageRef(value);
-  if (databaseId) return `/images/${databaseId}`;
+  if (databaseId) {
+    const base = String(process.env.PUBLIC_URL || process.env.APP_BASE_URL || '').replace(/\/+$/, '');
+    return base ? `${base}/images/${databaseId}` : `/images/${databaseId}`;
+  }
   if (/^https?:\/\//i.test(value) || value.startsWith('data:')) return value;
 
   const key = value.replace(/^\/+/, '').replace(/^uploads\//, '');
