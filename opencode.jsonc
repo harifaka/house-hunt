@@ -1,0 +1,79 @@
+{
+  // House Hunt + Angelit OpenCode configuration (V2).
+  // Model lock: plain DeepSeek V4.1 Flash only (no Pro, no fast-mode overrides).
+  "$schema": "https://opencode.ai/config.json",
+  "model": "deepseek/deepseek-v4.1-flash",
+  "default_agent": "angelit",
+  "instructions": ["AGENTS.md", "REPORT_CONTRACT.md"],
+
+  // Alias the provider's plain flash model to the contractually required name.
+  // This keeps every agent on deepseek/deepseek-v4.1-flash without selecting the
+  // Pro variant or a fast-mode toggle.
+  "providers": {
+    "deepseek": {
+      "models": {
+        "deepseek-v4.1-flash": {
+          "modelID": "deepseek-flash",
+          "name": "DeepSeek V4.1 Flash"
+        }
+      }
+    }
+  },
+
+  // V2 permissions. The last matching rule wins; broad gates come first.
+  // Every MCP server is gated by its normalized tool namespace, and shell/edit/
+  // web access always asks. Nothing is implicitly authorised.
+  "permissions": [
+    { "action": "shell", "resource": "*", "effect": "ask" },
+    { "action": "edit", "resource": "*", "effect": "ask" },
+    { "action": "webfetch", "resource": "*", "effect": "ask" },
+    { "action": "websearch", "resource": "*", "effect": "ask" },
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "zephyr_*", "resource": "*", "effect": "ask" },
+    { "action": "angelit_mcp_*", "resource": "*", "effect": "ask" }
+  ],
+
+  // V1-compatible aliases kept for older clients and for the explicit
+  // "mcp_*": "ask" / "bash": "ask" policy required by the project brief.
+  "permission": {
+    "bash": "ask",
+    "edit": "ask",
+    "webfetch": "ask",
+    "mcp_*": "ask"
+  },
+
+  "mcp": {
+    "timeout": {
+      "startup": 30000,
+      "catalog": 30000,
+      "execution": 600000
+    },
+    "servers": {
+      // Zephyr is the single owner of deployment, DNS/SSL, monitoring and the
+      // self-reinstall hook. The stdio bridge keeps MCP_API_KEY out of this file.
+      "zephyr": {
+        "type": "local",
+        "command": ["node", "/root/.config/opencode/bin/cloud-zephyr-mcp.mjs"],
+        "environment": {
+          "CLOUD_ZEPHYR_ENV_FILE": "/workspace/zephyr/.env",
+          "CLOUD_ZEPHYR_MCP_URL": "https://zephyr.tizedes.com/mcp"
+        },
+        "timeout": {
+          "startup": 30000,
+          "catalog": 30000,
+          "execution": 600000
+        }
+      },
+      // Self-modifying, Docker-executed MCP server. State lives under /data and
+      // tool plugins are hot-loaded from /app/dynamic_tools at startup.
+      "angelit-mcp": {
+        "type": "local",
+        "command": ["docker", "exec", "-i", "angelit-mcp", "python", "/app/server.py"],
+        "timeout": {
+          "startup": 30000,
+          "execution": 120000
+        }
+      }
+    }
+  }
+}
