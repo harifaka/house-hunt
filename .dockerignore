@@ -12,8 +12,7 @@ npm-debug.log*
 .env.*
 !.env.example
 
-# Local runtime state (no longer used - data lives in D1/R2)
-db
+# Local runtime state (no longer used - data lives in PostgreSQL/R2)
 uploads
 *.sqlite
 *.sqlite-shm

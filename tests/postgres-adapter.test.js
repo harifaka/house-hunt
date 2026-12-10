@@ -3,8 +3,20 @@ const {
   rewriteUpserts,
   compile
 } = require('../src/database-pg');
+const fs = require('node:fs');
+const path = require('node:path');
 
 describe('PostgreSQL adapter SQL compatibility', () => {
+  test('ships the migration inside the Docker build context', () => {
+    const dockerignore = fs.readFileSync(path.join(__dirname, '..', '.dockerignore'), 'utf8');
+    const patterns = dockerignore
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'));
+    expect(patterns).not.toContain('db');
+    expect(fs.existsSync(path.join(__dirname, '..', 'db', 'postgres', '001_init.sql'))).toBe(true);
+  });
+
   test('rewrites ? placeholders to positional parameters', () => {
     expect(rewritePlaceholders('SELECT * FROM houses WHERE id = ? AND name = ?')).toBe(
       'SELECT * FROM houses WHERE id = $1 AND name = $2'
