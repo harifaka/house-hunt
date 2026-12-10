@@ -3,7 +3,7 @@ const path = require('path');
 const session = require('express-session');
 const crypto = require('crypto');
 const { initDb, getDb } = require('./src/database');
-const { publicUrlFor, getImageBlob } = require('./src/image-service');
+const { publicUrlFor, getImageBlob, isR2Configured } = require('./src/image-service');
 const { logger } = require('./src/logger');
 
 const app = express();
@@ -30,13 +30,21 @@ const dbReady = initDb().then(() => {
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
+function imageStorageMode() {
+  const configured = (process.env.IMAGE_STORAGE || 'auto').toLowerCase();
+  if (configured !== 'auto') return configured;
+  if (isR2Configured()) return 'r2';
+  if (process.env.IMGBB_API_KEY) return 'imgbb';
+  return 'database';
+}
+
 // Cloud Run health probe — reports readiness without hitting the database
 app.get('/healthz', (_req, res) => {
   const ready = dbState === 'ready';
   res.status(ready ? 200 : 503).json({
     status: ready ? 'ok' : dbState,
     database: process.env.DATABASE_URL ? 'postgres' : 'cloudflare-d1',
-    storage: 'cloudflare-r2'
+    storage: imageStorageMode()
   });
 });
 
@@ -98,6 +106,13 @@ app.get('/infra/health', async (_req, res) => {
     components.zephyr = { status: 'error', url: zephyrUrl, error: error.message };
     if (process.env.ZEPHYR_CRITICAL === 'true') criticalFailure = true;
   }
+
+  components.storage = {
+    status: 'ok',
+    mode: imageStorageMode(),
+    table: imageStorageMode() === 'database' ? 'image_blobs' : null,
+    route: imageStorageMode() === 'database' ? '/images/:id' : null
+  };
 
   components.edge = {
     status: process.env.PUBLIC_URL ? 'configured' : 'unknown',
