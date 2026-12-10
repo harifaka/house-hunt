@@ -47,4 +47,13 @@ describe('PostgreSQL adapter SQL compatibility', () => {
     expect(result.text).toBe('UPDATE houses SET updated_at = NOW() WHERE id = $1');
     expect(result.values).toEqual(['abc']);
   });
+
+  test('rewrites the dynamic datetime retention modifier', () => {
+    const result = compile(
+      "DELETE FROM audit_logs WHERE created_at < datetime('now', '-' || ? || ' days')",
+      [30]
+    );
+    expect(result.text).toContain('NOW() - ($1::text || \' days\')::interval');
+    expect(result.values).toEqual([30]);
+  });
 });

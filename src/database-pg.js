@@ -150,10 +150,22 @@ function rewriteUpserts(sql) {
   );
 }
 
+/**
+ * Translate SQLite date functions. `datetime('now')` becomes NOW(); the logger's
+ * retention query uses a dynamic modifier, which PostgreSQL needs as an
+ * explicit interval expression.
+ */
+function rewriteSqliteDialect(sql) {
+  return sql
+    .replace(
+      /datetime\s*\(\s*'now'\s*,\s*'-'\s*\|\|\s*\?\s*\|\|\s*'\s*days'\s*\)/gi,
+      "(NOW() - (?::text || ' days')::interval)"
+    )
+    .replace(/datetime\s*\(\s*'now'\s*\)/gi, 'NOW()');
+}
+
 function compile(sql, params) {
-  const text = rewritePlaceholders(
-    rewriteUpserts(sql).replace(/datetime\s*\(\s*'now'\s*\)/gi, 'NOW()')
-  );
+  const text = rewritePlaceholders(rewriteSqliteDialect(rewriteUpserts(sql)));
   return { text, values: normalizeParams(params) };
 }
 
@@ -192,7 +204,7 @@ class PgConnection {
 
   async exec(sql) {
     const executor = transactionScope.getStore() || getPool();
-    await executor.query(rewriteUpserts(sql).replace(/datetime\s*\(\s*'now'\s*\)/gi, 'NOW()'));
+    await executor.query(rewriteSqliteDialect(rewriteUpserts(sql)));
   }
 
   async transaction(callback) {

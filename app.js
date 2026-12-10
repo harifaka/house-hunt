@@ -61,7 +61,9 @@ app.get('/infra/health', async (_req, res) => {
     components.database = {
       status: 'ok',
       engine: process.env.DATABASE_URL ? 'postgres' : 'cloudflare-d1',
-      host: process.env.DATABASE_URL ? 'house-hunt-db' : 'api.cloudflare.com'
+      host: process.env.DATABASE_URL
+        ? (() => { try { return new URL(process.env.DATABASE_URL).hostname; } catch { return 'postgres'; } })()
+        : 'api.cloudflare.com'
     };
   } catch (error) {
     criticalFailure = true;
