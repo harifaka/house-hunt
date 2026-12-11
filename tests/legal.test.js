@@ -1,3 +1,4 @@
+successfully downloaded text file (SHA: dea919c72ff7aff917d5728930b78577c45e354f)
 const request = require('supertest');
 const { installD1Emulator } = require('./helpers/d1-emulator');
 
@@ -66,6 +67,13 @@ describe('Cookie consent banner', () => {
     const res = await request(app).get('/');
     expect(res.status).toBe(200);
     expect(res.text).toContain('cookie-banner');
+  });
+
+  test('Cookie banner accept button uses the primary button style', async () => {
+    const res = await request(app).get('/');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('btn btn-primary cookie-banner__accept');
+    expect(res.text).not.toContain('btn--primary');
   });
 
   test('Homepage hides cookie banner with consent cookie', async () => {

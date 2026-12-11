@@ -1,3 +1,4 @@
+successfully downloaded text file (SHA: 9639d27189d716521205f7274c8c00f5b0f823a9)
 <% if (!cookieConsent) { %>
 <div id="cookie-banner" class="cookie-banner" role="dialog" aria-label="<%= lang === 'en' ? 'Cookie consent' : 'Cookie hozzájárulás' %>">
   <div class="cookie-banner__content">
@@ -18,7 +19,7 @@
     </p>
     <form method="POST" action="/legal/cookie-consent" class="cookie-banner__actions">
       <input type="hidden" name="redirect" value="<%= typeof currentUrl !== 'undefined' ? currentUrl : '/' %>">
-      <button type="submit" class="btn btn--primary cookie-banner__accept">
+      <button type="submit" class="btn btn-primary cookie-banner__accept">
         <%= lang === 'en' ? 'Accept' : 'Elfogadom' %>
       </button>
     </form>
