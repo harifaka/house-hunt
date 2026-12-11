@@ -297,6 +297,58 @@ describe('POST /api/houses/:id/analyze-vision', () => {
     }
   });
 
+  test('keeps eligible AI answers, removes stale catalog answers and reports the total', async () => {
+    const houseId = await createHouse('Stale AI Answer House', ['house-hunt/2026/01/photo.jpg']);
+
+    const db = await getDb();
+    try {
+      await db.prepare(
+        "INSERT INTO answers (house_id, question_id, option_id, answer_source, ai_reason, ai_confidence) VALUES (?, ?, ?, 'ai_vision', ?, ?)"
+      ).run(houseId, 'q45', 'q45_a', 'Earlier AI answer for a still eligible question.', 0.8);
+      await db.prepare(
+        "INSERT INTO answers (house_id, question_id, option_id, answer_source, ai_reason, ai_confidence) VALUES (?, ?, ?, 'ai_vision', ?, ?)"
+      ).run(houseId, 'q8', 'q8_a', 'Old answer for a question removed from the visual catalog.', 0.8);
+    } finally {
+      await db.close();
+    }
+
+    visionResponse = {
+      status: 200,
+      body: {
+        choices: [{
+          finish_reason: 'stop',
+          message: {
+            content: JSON.stringify({
+              analysis: '# Report',
+              summary: 'One new visible answer.',
+              answers: [{
+                question_id: 'q3',
+                option_ids: ['q3_a'],
+                confidence: 0.9,
+                reason: 'Photo 1 shows a garage.'
+              }]
+            })
+          }
+        }]
+      }
+    };
+
+    await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
+    const status = await waitForVisionStatus(houseId);
+    expect(status.body.status).toBe('completed');
+    expect(status.body.answerCount).toBe(2);
+
+    const checkDb = await getDb();
+    try {
+      const rows = await checkDb.prepare(
+        'SELECT question_id FROM answers WHERE house_id = ? ORDER BY question_id'
+      ).all(houseId);
+      expect(rows.map(row => row.question_id)).toEqual(['q3', 'q45']);
+    } finally {
+      await checkDb.close();
+    }
+  });
+
   test('returns 404 for an unknown house', async () => {
     const res = await request(app).post('/api/houses/does-not-exist/analyze-vision').send({});
     expect(res.status).toBe(404);

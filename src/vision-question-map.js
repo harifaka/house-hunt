@@ -26,7 +26,7 @@ const VISUAL_QUESTION_RULES = {
   q25: 'Only if the roof covering is visible enough to identify the material and condition.',
   q29: 'Only if roof penetrations, chimneys or flashing are visible.',
   q32: 'Only if roof drainage (gutters, downpipes, slope) is visible.',
-  q34: 'Only if windows are visible enough to judge frame material and glazing type.',
+  q34: 'Only if windows are visible enough to judge frame material and condition. Do not claim the number of glass layers or insulation value unless the glass edge is clearly visible.',
   q36: 'Only if the entrance door is visible.',
   q38: 'Only if thresholds or window sills are visible.',
   q40: 'Only if garage or storage doors are visible.',

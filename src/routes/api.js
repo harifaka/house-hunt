@@ -972,7 +972,7 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
       try {
         const result = await analyzePropertyImagesWithQuestions(payloads, catalog, prompt);
         const analyzedAt = new Date().toISOString();
-        const applied = await applyVisionAnswers(
+        const { applied, total } = await applyVisionAnswers(
           jobDb,
           house.id,
           result.answers,
@@ -982,13 +982,14 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
 
         await jobDb.prepare(
           "UPDATE houses SET ai_vision_notes = ?, ai_vision_summary = ?, ai_vision_answer_count = ?, ai_vision_status = 'completed', ai_vision_error = NULL, ai_vision_error_code = NULL, updated_at = ? WHERE id = ?"
-        ).run(result.analysis, result.summary || null, applied, analyzedAt, house.id);
+        ).run(result.analysis, result.summary || null, total, analyzedAt, house.id);
 
         logger.info('ai', 'vision_analysis_completed', {
           houseId: house.id,
           imageCount: payloads.length,
           questionCount: catalog.length,
-          answerCount: applied,
+          answerCount: total,
+          newlyApplied: applied,
           durationMs: Date.now() - startTime
         }, meta).catch(() => {});
       } catch (error) {

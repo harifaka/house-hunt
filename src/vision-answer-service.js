@@ -64,7 +64,14 @@ async function applyVisionAnswers(db, houseId, answers, analyzedAt = new Date().
     }
   });
 
-  return applied;
+  const totalRow = await db.prepare(
+    "SELECT COUNT(*) AS count FROM answers WHERE house_id = ? AND answer_source = 'ai_vision'"
+  ).get(houseId);
+
+  return {
+    applied,
+    total: Number(totalRow && totalRow.count) || 0
+  };
 }
 
 module.exports = { applyVisionAnswers };
