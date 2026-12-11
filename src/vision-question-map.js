@@ -14,7 +14,6 @@ const VISUAL_QUESTION_RULES = {
   q3: 'Only if a garage, carport or paved yard parking area is clearly visible. Do not infer from a street view where no parking area is shown.',
   q6: 'Only if the slope of the lot or a visible drainage channel / water trap can be seen.',
   q7: 'Judge only the visible garden: planted, maintained, overgrown or bare. Do not guess unseen parts of the lot.',
-  q8: 'Only if a fence or gate is visible. Do not mark it missing just because it is outside the frame.',
   q11: 'Only if the plinth / foundation edge is visible close enough to see cracks or damp.',
   q12: 'Only if the wall material is visually identifiable (brick, block, mixed).',
   q13: 'Only if the facade surface is visible. A clean visible area supports good condition; do not infer unseen walls.',

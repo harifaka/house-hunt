@@ -972,7 +972,13 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
       try {
         const result = await analyzePropertyImagesWithQuestions(payloads, catalog, prompt);
         const analyzedAt = new Date().toISOString();
-        const applied = await applyVisionAnswers(jobDb, house.id, result.answers, analyzedAt);
+        const applied = await applyVisionAnswers(
+          jobDb,
+          house.id,
+          result.answers,
+          analyzedAt,
+          catalog.map(question => question.id)
+        );
 
         await jobDb.prepare(
           "UPDATE houses SET ai_vision_notes = ?, ai_vision_summary = ?, ai_vision_answer_count = ?, ai_vision_status = 'completed', ai_vision_error = NULL, ai_vision_error_code = NULL, updated_at = ? WHERE id = ?"
