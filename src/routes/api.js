@@ -7,8 +7,8 @@ const PDFDocument = require('pdfkit');
 const rateLimit = require('express-rate-limit');
 const { getDb } = require('../database');
 const { getAllQuestions, getGroups, getGroupQuestions, calculateScore } = require('../questions');
-const { getAIConfig, generateReport, analyzeImage, computeImageHash, analyzePropertyImages, VISION_MAX_IMAGES } = require('../ai-service');
-const { publicUrlFor } = require('../image-service');
+const { getAIConfig, getVisionConfig, generateReport, analyzeImage, computeImageHash, analyzePropertyImages, VISION_MAX_IMAGES } = require('../ai-service');
+const { publicUrlFor, getImageBlob } = require('../image-service');
 const { logger } = require('../logger');
 
 // --- Helpers ---
@@ -876,7 +876,33 @@ const VISION_ANALYSIS_PROMPTS = {
     'Válaszolj magyarul, rövid markdown szakaszokkal.'
 };
 
-// POST /api/houses/:id/analyze-vision — On-demand DeepSeek Vision analysis of gallery photos
+// Build at most 12 vision inputs. Database-backed images are embedded as data
+// URLs so DeepSeek never has to download them through Cloudflare (which can
+// challenge the model's image fetcher). External URLs remain URL references.
+async function buildVisionPayloads(images) {
+  const payloads = [];
+  for (const image of images) {
+    if (payloads.length >= VISION_MAX_IMAGES) break;
+    const match = String(image.filename || '').match(/^\/images\/([A-Za-z0-9-]+)$/);
+    if (match) {
+      try {
+        const blob = await getImageBlob(match[1]);
+        const contentType = String((blob && blob.content_type) || '').toLowerCase();
+        if (blob && blob.data && /^image\/(jpeg|png|webp|gif|bmp)$/.test(contentType)) {
+          payloads.push('data:' + contentType + ';base64,' + blob.data);
+          continue;
+        }
+      } catch (_error) {
+        // Fall through to the public URL.
+      }
+    }
+    const url = publicUrlFor(image.filename);
+    if (/^https?:\/\//i.test(url)) payloads.push(url);
+  }
+  return payloads;
+}
+
+// POST /api/houses/:id/analyze-vision — Queue an async DeepSeek Vision analysis
 router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) => {
   const lang = req.lang || 'hu';
   const startTime = Date.now();
@@ -905,58 +931,101 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
       });
     }
 
-    // Only absolute URLs can be handed to the Vision model.
-    const imageUrls = images
-      .map(image => publicUrlFor(image.filename))
-      .filter(url => /^https?:\/\//i.test(url))
-      .slice(0, VISION_MAX_IMAGES);
+    const visionConfig = await getVisionConfig();
+    if (!visionConfig.apiKey) {
+      return res.status(503).json({
+        error: lang === 'en'
+          ? 'DeepSeek Vision is not configured. Set DEEPSEEK_API_KEY.'
+          : 'A DeepSeek Vision nincs beállítva. Állítsd be a DEEPSEEK_API_KEY-t.',
+        code: 'AI_NOT_CONFIGURED'
+      });
+    }
 
-    if (imageUrls.length === 0) {
+    const payloads = await buildVisionPayloads(images);
+    if (payloads.length === 0) {
       return res.status(400).json({
         error: lang === 'en'
-          ? 'Photos are not publicly reachable. Configure R2_PUBLIC_DOMAIN so DeepSeek can download them.'
-          : 'A fotók nem érhetők el nyilvánosan. Állítsd be az R2_PUBLIC_DOMAIN-t, hogy a DeepSeek le tudja tölteni őket.',
+          ? 'No usable photos were found for the AI vision analysis.'
+          : 'Nem található felhasználható fotó az AI képelemzéshez.',
         code: 'IMAGES_NOT_PUBLIC'
       });
     }
 
-    const analysis = await analyzePropertyImages(
-      imageUrls,
-      VISION_ANALYSIS_PROMPTS[lang] || VISION_ANALYSIS_PROMPTS.hu
-    );
-    const analyzedAt = new Date().toISOString();
-
+    const startedAt = new Date().toISOString();
     await db.prepare(
-      'UPDATE houses SET ai_vision_notes = ?, updated_at = ? WHERE id = ?'
-    ).run(analysis, analyzedAt, house.id);
+      "UPDATE houses SET ai_vision_status = 'running', ai_vision_error = NULL, ai_vision_error_code = NULL, updated_at = ? WHERE id = ?"
+    ).run(startedAt, house.id);
 
-    logger.info('ai', 'vision_analysis_completed', {
-      houseId: house.id,
-      imageCount: imageUrls.length,
-      durationMs: Date.now() - startTime
-    }, meta).catch(() => {});
-
-    res.json({
+    res.status(202).json({
       success: true,
-      analysis,
-      imageCount: imageUrls.length,
-      analyzedAt
+      status: 'running',
+      imageCount: payloads.length,
+      startedAt
     });
+
+    const prompt = VISION_ANALYSIS_PROMPTS[lang] || VISION_ANALYSIS_PROMPTS.hu;
+    const runAnalysis = async () => {
+      const jobDb = await getDb();
+      try {
+        const analysis = await analyzePropertyImages(payloads, prompt);
+        await jobDb.prepare(
+          "UPDATE houses SET ai_vision_notes = ?, ai_vision_status = 'completed', ai_vision_error = NULL, ai_vision_error_code = NULL, updated_at = ? WHERE id = ?"
+        ).run(analysis, new Date().toISOString(), house.id);
+        logger.info('ai', 'vision_analysis_completed', {
+          houseId: house.id,
+          imageCount: payloads.length,
+          durationMs: Date.now() - startTime
+        }, meta).catch(() => {});
+      } catch (error) {
+        const code = (error && error.code) || 'AI_VISION_FAILED';
+        const message = (error && error.message) || 'AI vision analysis failed';
+        await jobDb.prepare(
+          "UPDATE houses SET ai_vision_status = 'failed', ai_vision_error = ?, ai_vision_error_code = ?, updated_at = ? WHERE id = ?"
+        ).run(String(message).slice(0, 1000), code, new Date().toISOString(), house.id);
+        logger.error('ai', 'vision_analysis_failed', {
+          houseId: house.id,
+          code,
+          error: message,
+          durationMs: Date.now() - startTime
+        }, meta).catch(() => {});
+      } finally {
+        await jobDb.close();
+      }
+    };
+
+    void runAnalysis();
   } catch (error) {
     const status = (error && typeof error.status === 'number') ? error.status : 500;
     const message = (error && error.code)
       ? error.message
-      : (lang === 'en' ? 'AI vision analysis failed' : 'Az AI képelemzés nem sikerült');
-
-    logger.error('ai', 'vision_analysis_failed', {
+      : (lang === 'en' ? 'AI vision analysis could not be queued' : 'Az AI képelemzést nem sikerült elindítani');
+    logger.error('ai', 'vision_queue_failed', {
       houseId: req.params.id,
       status,
       code: error && error.code,
-      error: error && error.message,
-      durationMs: Date.now() - startTime
+      error: error && error.message
     }, meta).catch(() => {});
-
     res.status(status).json({ error: message, code: (error && error.code) || 'AI_VISION_FAILED' });
+  } finally {
+    await db.close();
+  }
+});
+
+// GET /api/houses/:id/vision-status — Poll the async vision analysis
+router.get('/houses/:id/vision-status', async (req, res) => {
+  const db = await getDb();
+  try {
+    const house = await db.prepare(
+      'SELECT id, ai_vision_status, ai_vision_error, ai_vision_error_code, ai_vision_notes, updated_at FROM houses WHERE id = ?'
+    ).get(req.params.id);
+    if (!house) return res.status(404).json({ error: 'House not found', code: 'HOUSE_NOT_FOUND' });
+    res.json({
+      status: house.ai_vision_status || 'idle',
+      error: house.ai_vision_error || null,
+      code: house.ai_vision_error_code || null,
+      analysis: house.ai_vision_notes || null,
+      updatedAt: house.updated_at || null
+    });
   } finally {
     await db.close();
   }

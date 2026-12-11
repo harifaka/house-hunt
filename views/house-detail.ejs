@@ -593,9 +593,47 @@
       contentEl.innerHTML = renderMarkdown(contentEl.textContent);
     }
 
+    var pollTimer = null;
+
+    function setVisionRunning(running) {
+      visionBtn.disabled = running;
+      loadingEl.style.display = running ? 'flex' : 'none';
+    }
+
+    function pollVisionStatus() {
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+      fetch('/api/houses/<%= house.id %>/vision-status')
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          if (data.status === 'running' || data.status === 'queued') {
+            setVisionRunning(true);
+            emptyEl.style.display = 'none';
+            resultEl.style.display = 'none';
+            pollTimer = setTimeout(pollVisionStatus, 3000);
+            return;
+          }
+          setVisionRunning(false);
+          if (data.status === 'completed' && data.analysis) {
+            contentEl.innerHTML = renderMarkdown(data.analysis);
+            resultEl.style.display = 'block';
+            emptyEl.style.display = 'none';
+            window.showToast('<%= lang === "en" ? "AI vision analysis saved" : "AI képelemzés elmentve" %>', 'success');
+          } else if (data.status === 'failed') {
+            if (contentEl.textContent.trim()) resultEl.style.display = 'block';
+            else emptyEl.style.display = 'block';
+            window.showToast(data.error || (langEn ? 'AI vision analysis failed' : 'Az AI képelemzés nem sikerült'), 'error', 6000);
+          } else {
+            emptyEl.style.display = contentEl.textContent.trim() ? 'none' : 'block';
+          }
+        })
+        .catch(function(error) {
+          setVisionRunning(false);
+          window.showToast(error.message, 'error', 5000);
+        });
+    }
+
     visionBtn.addEventListener('click', function() {
-      visionBtn.disabled = true;
-      loadingEl.style.display = 'flex';
+      setVisionRunning(true);
       emptyEl.style.display = 'none';
       resultEl.style.display = 'none';
 
@@ -612,26 +650,31 @@
           });
       })
       .then(function(result) {
+        if (result.status === 202) {
+          pollVisionStatus();
+          return;
+        }
         if (!result.ok || !result.data.analysis) {
           throw new Error(result.data.error || ('HTTP ' + result.status));
         }
         contentEl.innerHTML = renderMarkdown(result.data.analysis);
         resultEl.style.display = 'block';
+        setVisionRunning(false);
         window.showToast('<%= lang === "en" ? "AI vision analysis saved" : "AI képelemzés elmentve" %>', 'success');
       })
       .catch(function(error) {
-        if (contentEl.textContent.trim()) {
-          resultEl.style.display = 'block';
-        } else {
-          emptyEl.style.display = 'block';
-        }
+        setVisionRunning(false);
+        if (contentEl.textContent.trim()) resultEl.style.display = 'block';
+        else emptyEl.style.display = 'block';
         window.showToast(error.message, 'error', 5000);
-      })
-      .then(function() {
-        visionBtn.disabled = false;
-        loadingEl.style.display = 'none';
       });
     });
+
+    if ('<%= house.ai_vision_status || "idle" %>' === 'running') {
+      setVisionRunning(true);
+      emptyEl.style.display = 'none';
+      pollVisionStatus();
+    }
   })();
 
   // Live polling: check for new images every 10 seconds

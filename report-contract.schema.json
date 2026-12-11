@@ -1276,6 +1276,77 @@
         }
       },
       "additionalProperties": true
+    },
+    "VisionJobStarted": {
+      "type": "object",
+      "required": [
+        "success",
+        "status"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "running",
+            "queued"
+          ]
+        },
+        "imageCount": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "startedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": true
+    },
+    "VisionStatus": {
+      "type": "object",
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "running",
+            "queued",
+            "completed",
+            "failed"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "analysis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "updatedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": true
     }
   },
   "x-route-contract": [
@@ -2494,9 +2565,27 @@
           "required": false
         }
       ],
-      "response": "VisionAnalysis",
+      "response": "VisionJobStarted",
       "status": "implemented",
       "body": []
+    },
+    {
+      "method": "GET",
+      "path": "/api/houses/:id/vision-status",
+      "summary": "Poll the asynchronous DeepSeek vision analysis job.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [],
+      "body": [],
+      "response": "VisionStatus",
+      "status": "implemented"
     },
     {
       "method": "GET",

@@ -37,7 +37,7 @@ build in both cases.
 | --- | --- | --- | --- | --- | --- | --- |
 | `lang` | query | string | no | `hu` | `hu` or `en` | lowercase two-letter code; session-backed |
 
-### 1.2 Route inventory (implemented: 84)
+### 1.2 Route inventory (implemented: 85)
 
 Legend: **P** = path parameter, **Q** = query parameter, **B** = body field.
 All page routes render EJS and are `GET` unless stated.
@@ -110,7 +110,8 @@ Route ordering note: static segments (`/answer`, `/upload`, `/attach-image`,
 | GET | `/api/ai/report/:reportId` | P `reportId` | `AIReport` with parsed `sections`; `404` |
 | POST | `/api/ai/analyze-image` | B `imagePath` (required), `answerId` | `ImageAnalysis`; `400` missing path/AI; `500` analysis failed; rate limited |
 | PUT | `/api/answers/:answerId/description` | P `answerId`; B `description` | `200 { success: true }`; `404` |
-| POST | `/api/houses/:id/analyze-vision` | P `id`; Q `lang` | `VisionAnalysis`; codes `HOUSE_NOT_FOUND`, `NO_IMAGES`, `IMAGES_NOT_PUBLIC`, `AI_VISION_FAILED`; rate limited |
+| POST | `/api/houses/:id/analyze-vision` | P `id`; Q `lang` | `202 VisionJobStarted` (`running` + imageCount); preflight errors `HOUSE_NOT_FOUND`, `NO_IMAGES`, `IMAGES_NOT_PUBLIC`, `AI_NOT_CONFIGURED`; rate limited |
+| GET | `/api/houses/:id/vision-status` | P `id` | `VisionStatus` (`idle/running/completed/failed`, analysis, error, code) |
 | GET | `/api/houses` | Q `lang` | `array<House>` with scores |
 | GET | `/api/houses/:id` | P `id`; Q `lang` | `HouseReport`; `404` |
 
@@ -416,7 +417,7 @@ npm run contract:verify
 The verifier:
 
 1. Scans `app.js` mounts and `src/routes/*.js` for `router.get/post/put/delete`.
-2. Compares the actual 84 routes with `x-route-contract`.
+2. Compares the actual 85 routes with `x-route-contract`.
 3. Requires every `:path` parameter to be declared with a type and required flag.
 4. Requires every `req.query.*` key to be documented.
 5. Validates every `x-examples` entry against its `$defs` schema.

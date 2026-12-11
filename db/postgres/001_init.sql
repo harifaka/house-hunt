@@ -11,6 +11,9 @@ CREATE TABLE IF NOT EXISTS houses (
   notes TEXT,
   description TEXT,
   ai_vision_notes TEXT,
+  ai_vision_status TEXT DEFAULT 'idle',
+  ai_vision_error TEXT,
+  ai_vision_error_code TEXT,
   source TEXT DEFAULT 'manual',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -132,6 +135,9 @@ CREATE TABLE IF NOT EXISTS house_images (
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 ALTER TABLE house_images ADD COLUMN IF NOT EXISTS thumb_filename TEXT;
+ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_status TEXT DEFAULT 'idle';
+ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_error TEXT;
+ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_error_code TEXT;
 
 CREATE TABLE IF NOT EXISTS heating_calculations (
   id TEXT PRIMARY KEY,

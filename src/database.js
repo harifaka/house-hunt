@@ -295,6 +295,9 @@ const SCHEMA_SQL = `
     notes TEXT,
     description TEXT,
     ai_vision_notes TEXT,
+    ai_vision_status TEXT DEFAULT 'idle',
+    ai_vision_error TEXT,
+    ai_vision_error_code TEXT,
     source TEXT DEFAULT 'manual',
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
@@ -534,6 +537,15 @@ async function initDb() {
   }
   if (!houseColumns.includes('ai_vision_notes')) {
     await db.exec('ALTER TABLE houses ADD COLUMN ai_vision_notes TEXT');
+  }
+  if (!houseColumns.includes('ai_vision_status')) {
+    await db.exec("ALTER TABLE houses ADD COLUMN ai_vision_status TEXT DEFAULT 'idle'");
+  }
+  if (!houseColumns.includes('ai_vision_error')) {
+    await db.exec('ALTER TABLE houses ADD COLUMN ai_vision_error TEXT');
+  }
+  if (!houseColumns.includes('ai_vision_error_code')) {
+    await db.exec('ALTER TABLE houses ADD COLUMN ai_vision_error_code TEXT');
   }
   const houseImageColumns = (await getTableColumns(db, 'house_images')).map(column => column.name);
   if (!houseImageColumns.includes('thumb_filename')) {

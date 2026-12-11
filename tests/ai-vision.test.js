@@ -78,20 +78,32 @@ afterAll(() => {
   emulator.restore();
 });
 
+async function waitForVisionStatus(houseId) {
+  let last;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    last = await request(app).get(`/api/houses/${houseId}/vision-status`);
+    if (last.body.status !== 'running' && last.body.status !== 'idle') return last;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error('Vision job did not finish: ' + JSON.stringify(last && last.body));
+}
+
 describe('POST /api/houses/:id/analyze-vision', () => {
-  test('sends the R2 public URLs to DeepSeek and stores the analysis', async () => {
+  test('queues the analysis, sends the public URLs to DeepSeek and stores the result', async () => {
     const houseId = await createHouse('Vision House', [
       'house-hunt/2026/01/front.jpg',
       'house-hunt/2026/01/kitchen.jpg'
     ]);
 
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision?lang=en`).send({});
-
-    expect(res.status).toBe(200);
-    expect(res.body.success).toBe(true);
-    expect(res.body.analysis).toBe(ANALYSIS_TEXT);
+    expect(res.status).toBe(202);
+    expect(res.body.status).toBe('running');
     expect(res.body.imageCount).toBe(2);
-    expect(res.body.analyzedAt).toBeDefined();
+
+    const status = await waitForVisionStatus(houseId);
+    expect(status.status).toBe(200);
+    expect(status.body.status).toBe('completed');
+    expect(status.body.analysis).toBe(ANALYSIS_TEXT);
 
     expect(visionCalls).toHaveLength(1);
     const call = visionCalls[0];
@@ -111,8 +123,9 @@ describe('POST /api/houses/:id/analyze-vision', () => {
 
     const db = await getDb();
     try {
-      const house = await db.prepare('SELECT ai_vision_notes FROM houses WHERE id = ?').get(houseId);
+      const house = await db.prepare('SELECT ai_vision_notes, ai_vision_status FROM houses WHERE id = ?').get(houseId);
       expect(house.ai_vision_notes).toBe(ANALYSIS_TEXT);
+      expect(house.ai_vision_status).toBe('completed');
     } finally {
       await db.close();
     }
@@ -120,18 +133,17 @@ describe('POST /api/houses/:id/analyze-vision', () => {
 
   test('uses a Hungarian prompt for the default language', async () => {
     const houseId = await createHouse('Magyar Ház', ['house-hunt/2026/01/szoba.jpg']);
-
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
-
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(202);
+    await waitForVisionStatus(houseId);
     expect(visionCalls[0].body.messages[0].content[0].text).toContain('Elemezd ezeket az ingatlanfotókat');
   });
 
   test('renders the saved analysis on the house detail page', async () => {
     const houseId = await createHouse('Saved Analysis House', ['house-hunt/2026/01/saved.jpg']);
-
-    const analysisRes = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
-    expect(analysisRes.status).toBe(200);
+    const queued = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
+    expect(queued.status).toBe(202);
+    await waitForVisionStatus(houseId);
 
     const page = await request(app).get(`/houses/${houseId}?lang=en`);
     expect(page.status).toBe(200);
@@ -149,7 +161,6 @@ describe('POST /api/houses/:id/analyze-vision', () => {
 
   test('returns 400 when the house has no photos', async () => {
     const houseId = await createHouse('No Photos House');
-
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('NO_IMAGES');
@@ -160,7 +171,6 @@ describe('POST /api/houses/:id/analyze-vision', () => {
     const publicDomain = process.env.R2_PUBLIC_DOMAIN;
     delete process.env.R2_PUBLIC_DOMAIN;
     const houseId = await createHouse('Private Photos House', ['house-hunt/2026/01/private.jpg']);
-
     try {
       const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
       expect(res.status).toBe(400);
@@ -174,38 +184,40 @@ describe('POST /api/houses/:id/analyze-vision', () => {
   test('returns 503 when no DeepSeek key is configured', async () => {
     delete process.env.DEEPSEEK_API_KEY;
     const houseId = await createHouse('Unconfigured House', ['house-hunt/2026/01/photo.jpg']);
-
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
     expect(res.status).toBe(503);
     expect(res.body.code).toBe('AI_NOT_CONFIGURED');
     expect(visionCalls).toHaveLength(0);
   });
 
-  test('returns 502 when the DeepSeek API fails', async () => {
+  test('records a failed status when the DeepSeek API fails', async () => {
     visionResponse = { status: 500, body: { error: { message: 'upstream exploded' } } };
     const houseId = await createHouse('Provider Error House', ['house-hunt/2026/01/photo.jpg']);
-
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
-    expect(res.status).toBe(502);
-    expect(res.body.code).toBe('AI_PROVIDER_ERROR');
+    expect(res.status).toBe(202);
+    const status = await waitForVisionStatus(houseId);
+    expect(status.body.status).toBe('failed');
+    expect(status.body.code).toBe('AI_PROVIDER_ERROR');
   });
 
-  test('passes rate limiting responses through as 429', async () => {
+  test('records a rate-limit failure as a failed status', async () => {
     visionResponse = { status: 429, body: { error: { message: 'slow down' } } };
     const houseId = await createHouse('Rate Limited House', ['house-hunt/2026/01/photo.jpg']);
-
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
-    expect(res.status).toBe(429);
-    expect(res.body.error).toContain('rate limit');
+    expect(res.status).toBe(202);
+    const status = await waitForVisionStatus(houseId);
+    expect(status.body.status).toBe('failed');
+    expect(status.body.error).toContain('rate limit');
   });
 
-  test('returns 502 when DeepSeek returns an empty analysis', async () => {
+  test('records an empty analysis as a failed status', async () => {
     visionResponse = { status: 200, body: { choices: [{ message: { content: '   ' } }] } };
     const houseId = await createHouse('Empty Response House', ['house-hunt/2026/01/photo.jpg']);
-
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
-    expect(res.status).toBe(502);
-    expect(res.body.code).toBe('AI_EMPTY_RESPONSE');
+    expect(res.status).toBe(202);
+    const status = await waitForVisionStatus(houseId);
+    expect(status.body.status).toBe('failed');
+    expect(status.body.code).toBe('AI_EMPTY_RESPONSE');
   });
 });
 

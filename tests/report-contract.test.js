@@ -10,6 +10,6 @@ describe('REPORT_CONTRACT.md', () => {
       encoding: 'utf8'
     });
     expect(output).toContain('PASS');
-    expect(output).toContain('implemented routes: 84');
+    expect(output).toContain('implemented routes: 85');
   }, 20000);
 });
