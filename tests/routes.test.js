@@ -153,7 +153,8 @@ describe('Property Finder Routes', () => {
     const listingUrl = `https://ingatlan.com/review-${Date.now()}`;
     const fullDescription = 'Full listing description, first paragraph.\n\nSecond paragraph with all details.';
     const listingImages = ['https://cdn.example.test/review-house-1.jpg', 'https://cdn.example.test/review-house-2.jpg'];
-    const scrapedImageUrls = [...listingImages, 'https://ingatlan.com/not-an-image'];
+    const appImage = '/images/11111111-1111-4111-8111-111111111111';
+    const scrapedImageUrls = [...listingImages, appImage, 'https://ingatlan.com/not-an-image'];
     try {
       await db.prepare(`INSERT INTO scraped_properties (id, url, title, price, location, description, image_urls)
         VALUES (?, ?, ?, ?, ?, ?, ?)`).run(propertyId, listingUrl, 'Review House', 72000000, 'Szeged', fullDescription, JSON.stringify(scrapedImageUrls));
@@ -203,13 +204,14 @@ describe('Property Finder Routes', () => {
       await verifyDb.prepare('INSERT INTO house_images (id, house_id, filename, caption) VALUES (?, ?, ?, ?)')
         .run('custom-upload-image', house.id, 'custom-photo.jpg', 'Custom photo');
       const houseImages = await verifyDb.prepare('SELECT filename FROM house_images WHERE house_id = ? ORDER BY sort_order').all(house.id);
-      expect(houseImages.map(image => image.filename)).toEqual(expect.arrayContaining([...listingImages, 'custom-photo.jpg']));
-      expect(houseImages).toHaveLength(3);
+      expect(houseImages.map(image => image.filename)).toEqual(expect.arrayContaining([...listingImages, appImage, 'custom-photo.jpg']));
+      expect(houseImages).toHaveLength(4);
 
       const housePage = await request(app).get(`/houses/${house.id}`);
       expect(housePage.status).toBe(200);
       expect(housePage.text).toContain(fullDescription);
       listingImages.forEach(imageUrl => expect(housePage.text).toContain(`src="${imageUrl}"`));
+      expect(housePage.text).toContain(appImage);
       expect(housePage.text).toContain('src="/uploads/custom-photo.jpg"');
       expect(housePage.text).toContain('id="upload-image-modal"');
     } finally {

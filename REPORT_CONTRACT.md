@@ -37,7 +37,7 @@ build in both cases.
 | --- | --- | --- | --- | --- | --- | --- |
 | `lang` | query | string | no | `hu` | `hu` or `en` | lowercase two-letter code; session-backed |
 
-### 1.2 Route inventory (implemented: 82)
+### 1.2 Route inventory (implemented: 83)
 
 Legend: **P** = path parameter, **Q** = query parameter, **B** = body field.
 All page routes render EJS and are `GET` unless stated.
@@ -155,6 +155,7 @@ Route ordering note: static segments (`/answer`, `/upload`, `/attach-image`,
 | POST | `/property-finder/analyze/:id` | P `id`; Q `lang` | `PropertyAnalysis`; `404` |
 | POST | `/property-finder/report` | B `propertyIds` (non-empty array, required), `title`, `city` | `ReportCreateResult`; `400` |
 | GET | `/property-finder/report/:id/pdf` | P `id`; Q `lang` | PDF; `404` |
+| POST | `/property-finder/property/:id/refresh-images` | P `id` | `ImageRefreshResult` with stored/failed counts |
 | POST | `/property-finder/property/:id/delete` | P `id` | `302 /property-finder` |
 | POST | `/property-finder/report/:id/delete` | P `id` | `302 /property-finder` |
 
@@ -288,6 +289,16 @@ database fallback returns `{ provider: "database", url: "/images/<uuid>" }`; the
 bytes are served by `GET /images/:id` with the stored `Content-Type` and
 immutable cache headers. Delete removes the `image_blobs` row.
 
+### 2.8 Image ingestion for saved listings
+
+`scrape`, `scrape-html` and `POST /property-finder/property/:id/refresh-images`
+extract every image candidate from `img`/`source` attributes, `srcset`,
+`data-*` lazy attributes, CSS `url(...)`, Open Graph/Twitter/JSON-LD and inline
+script JSON. Candidates are resolved against the listing base URL, deduplicated,
+and downloaded with browser-like headers. Stored images use `/images/<id>`;
+failures keep the source URL and are recorded in
+`scraped_data.imageSources[]` (`{ source, ok, url?, provider?, error? }`).
+
 ---
 
 ## 3. Canonical filter state (listings, future map, analytics, MCP)
@@ -404,7 +415,7 @@ npm run contract:verify
 The verifier:
 
 1. Scans `app.js` mounts and `src/routes/*.js` for `router.get/post/put/delete`.
-2. Compares the actual 82 routes with `x-route-contract`.
+2. Compares the actual 83 routes with `x-route-contract`.
 3. Requires every `:path` parameter to be declared with a type and required flag.
 4. Requires every `req.query.*` key to be documented.
 5. Validates every `x-examples` entry against its `$defs` schema.

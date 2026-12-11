@@ -188,6 +188,9 @@
     <!-- Actions -->
     <div class="d-flex gap-3 mt-4 mb-6">
       <a href="/property-finder" class="btn btn-secondary">&larr; <%= lang === 'en' ? 'Back' : 'Vissza' %></a>
+      <button type="button" class="btn btn-secondary" onclick="refreshImages(this)">
+        🔄 <%= lang === 'en' ? 'Re-fetch images' : 'Képek újratöltése' %>
+      </button>
       <form method="POST" action="/property-finder/property/<%= property.id %>/add-to-houses" style="display:inline;">
         <button type="submit" class="btn btn-accent">➕ <%= lang === 'en' ? 'Add to Houses for Review' : 'Hozzáadás az átnézendő házakhoz' %></button>
       </form>
@@ -253,6 +256,30 @@ async function runAnalysis() {
     }
   } catch(e) {
     alert(e.message);
+  }
+}
+async function refreshImages(button) {
+  var original = button ? button.textContent : '';
+  if (button) {
+    button.disabled = true;
+    button.textContent = '<%= lang === 'en' ? 'Fetching images...' : 'Képek letöltése...' %>';
+  }
+  try {
+    var resp = await fetch('/property-finder/property/<%= property.id %>/refresh-images', { method: 'POST' });
+    var data = await resp.json();
+    if (data.success) {
+      alert('<%= lang === 'en' ? 'Images refreshed: ' : 'Képek frissítve: ' %>' + data.stored + ' / ' + (data.stored + data.failed));
+      window.location.reload();
+    } else {
+      alert(data.error || 'Failed');
+    }
+  } catch (e) {
+    alert(e.message);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = original;
+    }
   }
 }
 </script>

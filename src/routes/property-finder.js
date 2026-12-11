@@ -6,6 +6,7 @@ const PDFDocument = require('pdfkit');
 const cheerio = require('cheerio');
 const { getDb } = require('../database');
 const { scrapeProperty, extractProperty, searchCity, calculatePriceStats } = require('../scraper');
+const { ingestImageUrls } = require('../image-ingest');
 const { callLLM, getAIConfig } = require('../ai-service');
 
 const htmlUpload = multer({
@@ -76,7 +77,13 @@ async function saveScrapedProperty(db, data) {
     data.location, data.city, data.sizeSqm, data.rooms,
     data.description, data.propertyType, data.listingId,
     JSON.stringify(data.imageUrls),
-    JSON.stringify({ parameters: data.parameters, structuredData: data.structuredData })
+    JSON.stringify({
+      parameters: data.parameters,
+      structuredData: data.structuredData,
+      imageSources: data.imageSources || [],
+      imageCount: Array.isArray(data.imageUrls) ? data.imageUrls.length : 0,
+      imageIngestedAt: data.imageIngestedAt || null
+    })
   );
   return db.prepare('SELECT * FROM scraped_properties WHERE id = ?').get(id);
 }
@@ -165,6 +172,7 @@ async function addPropertyToHouses(req, res) {
     const currentImageUrls = new Set(currentImages.map(image => image.filename));
     const imageUrls = [...new Set((Array.isArray(propertyImages) ? propertyImages : []).filter(imageUrl => {
       if (typeof imageUrl !== 'string') return false;
+      if (/^\/images\/[A-Za-z0-9-]+$/.test(imageUrl) || imageUrl.startsWith('db:')) return true;
       try {
         const parsedUrl = new URL(imageUrl);
         return ['http:', 'https:'].includes(parsedUrl.protocol)
@@ -252,8 +260,23 @@ router.post('/scrape', async (req, res) => {
     }
 
     const data = await scrapeProperty(url);
+    const ingestion = await ingestImageUrls(data.imageUrls, {
+      referer: data.url || url,
+      maxImages: 60,
+      budgetMs: 30000
+    });
+    data.imageUrls = ingestion.urls;
+    data.imageSources = ingestion.results;
+    data.imageIngestedAt = new Date().toISOString();
     const property = await saveScrapedProperty(db, data);
-    res.json({ success: true, property, cached: false });
+    res.json({
+      success: true,
+      property,
+      cached: false,
+      imageCount: data.imageUrls.length,
+      imageStored: ingestion.stored,
+      imageFailed: ingestion.failed
+    });
   } catch (err) {
     console.error('Scrape error:', err);
     res.status(500).json({ error: 'Failed to scrape property: ' + err.message });
@@ -289,10 +312,34 @@ router.post('/scrape-html', (req, res, next) => {
     const existing = await db.prepare('SELECT * FROM scraped_properties WHERE url = ?').get(url);
     if (existing) return res.json({ success: true, property: existing, cached: true });
 
-    const html = req.file.buffer.toString('utf8');
+    let html = req.file.buffer.toString('utf8');
+    if (/charset\s*=\s*["']?(?:windows-1250|iso-8859-2)/i.test(html.slice(0, 4096))) {
+      try {
+        html = new TextDecoder('windows-1250').decode(req.file.buffer);
+      } catch {
+        // Keep the UTF-8 decode as a fallback.
+      }
+    }
+    html = html.replace(/^\uFEFF/, '');
     const data = extractProperty(html, url);
+    const ingestion = await ingestImageUrls(data.imageUrls, {
+      referer: data.url || url || 'https://ingatlan.com/',
+      maxImages: 60,
+      budgetMs: 30000
+    });
+    data.imageUrls = ingestion.urls;
+    data.imageSources = ingestion.results;
+    data.imageIngestedAt = new Date().toISOString();
     const property = await saveScrapedProperty(db, data);
-    res.json({ success: true, property, cached: false, imported: true });
+    res.json({
+      success: true,
+      property,
+      cached: false,
+      imported: true,
+      imageCount: data.imageUrls.length,
+      imageStored: ingestion.stored,
+      imageFailed: ingestion.failed
+    });
   } catch (err) {
     console.error('HTML import error:', err);
     res.status(500).json({ error: 'Failed to read listing HTML: ' + err.message });
@@ -682,6 +729,50 @@ router.get('/report/:id/pdf', async (req, res) => {
     }
 
     doc.end();
+  } finally {
+    await db.close();
+  }
+});
+
+// POST /property-finder/property/:id/refresh-images — Re-download and store images
+router.post('/property/:id/refresh-images', async (req, res) => {
+  const db = await getDb();
+  try {
+    const property = await db.prepare('SELECT * FROM scraped_properties WHERE id = ?').get(req.params.id);
+    if (!property) return res.status(404).json({ error: 'Property not found' });
+
+    const storedImages = safeJsonParse(property.image_urls, []);
+    const scrapedData = safeJsonParse(property.scraped_data, {});
+    const sourceImages = (Array.isArray(scrapedData.imageSources) ? scrapedData.imageSources : [])
+      .map(entry => entry && entry.source)
+      .filter(value => typeof value === 'string' && /^https?:\/\//i.test(value));
+    const candidates = [...new Set([...sourceImages, ...storedImages.filter(value => typeof value === 'string' && /^https?:\/\//i.test(value))])];
+
+    if (candidates.length === 0) {
+      return res.status(400).json({ error: 'No source image URLs available to refresh' });
+    }
+
+    const ingestion = await ingestImageUrls(candidates, {
+      referer: property.url || 'https://ingatlan.com/',
+      maxImages: 60,
+      budgetMs: 30000
+    });
+    const nextData = {
+      ...scrapedData,
+      imageSources: ingestion.results,
+      imageCount: ingestion.urls.length,
+      imageIngestedAt: new Date().toISOString()
+    };
+    await db.prepare(
+      "UPDATE scraped_properties SET image_urls = ?, scraped_data = ?, updated_at = datetime('now') WHERE id = ?"
+    ).run(JSON.stringify(ingestion.urls), JSON.stringify(nextData), property.id);
+
+    res.json({
+      success: true,
+      images: ingestion.urls,
+      stored: ingestion.stored,
+      failed: ingestion.failed
+    });
   } finally {
     await db.close();
   }

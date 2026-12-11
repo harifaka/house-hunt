@@ -24,6 +24,8 @@ module.exports = [
         AbortSignal: "readonly",
         fetch: "readonly",
         FormData: "readonly",
+        Headers: "readonly",
+        TextDecoder: "readonly",
         describe: "readonly",
         it: "readonly",
         test: "readonly",
@@ -32,6 +34,7 @@ module.exports = [
         afterAll: "readonly",
         beforeEach: "readonly",
         afterEach: "readonly",
+        jest: "readonly",
       },
     },
     rules: {

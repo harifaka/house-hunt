@@ -3,8 +3,8 @@
  * Uses built-in fetch (Node 18+) and cheerio for HTML parsing.
  */
 const cheerio = require('cheerio');
+const { pageHeaders } = require('./http-headers');
 
-const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 const SITE_EXTRACTORS = new Map();
 
 class HeuristicExtractor {
@@ -34,7 +34,7 @@ class HeuristicExtractor {
       description: structured.description || metadata.description || $('meta[name="description"]').attr('content') || null,
       propertyType: structured.propertyType || null,
       listingId: getListingId(url),
-      imageUrls: collectImageUrls($, structuredData, metadata.image),
+      imageUrls: collectImageUrls($, structuredData, metadata.image, { baseUrl: url, html: $.html() }),
       parameters,
       structuredData,
     };
@@ -47,7 +47,7 @@ class IngatlanComExtractor extends HeuristicExtractor {
     const listingData = readDataJson($, '[data-details-page--moneycheck-listing-data-value]');
     const galleryData = readDataJson($, '[data-details-page--gallery-elements-value]');
     const listing = getStructuredFields(listingData);
-    const embeddedImages = collectUrlsFromGallery(galleryData);
+    const embeddedImages = collectUrlsFromGallery(galleryData, url);
     const priceHuf = listingData?.priceHuf?.amount;
     const listingPrice = priceHuf == null ? listing.price : parsePrice(priceHuf) / 100;
     const visiblePrice = parsePrice(result.priceText);
@@ -78,7 +78,12 @@ registerExtractor('ingatlan.com', new IngatlanComExtractor());
 
 function getExtractor(url) {
   if (!url) return new HeuristicExtractor();
-  const hostname = new URL(url).hostname.toLowerCase();
+  let hostname;
+  try {
+    hostname = new URL(url).hostname.toLowerCase();
+  } catch {
+    return new HeuristicExtractor();
+  }
   for (const [domain, extractor] of SITE_EXTRACTORS) {
     if (hostname === domain || hostname.endsWith(`.${domain}`)) return extractor;
   }
@@ -89,25 +94,32 @@ function getExtractor(url) {
  * Fetch HTML from a URL with a browser-like user agent.
  */
 async function fetchPage(url) {
-  const resp = await fetch(url, {
-    headers: {
-      'User-Agent': USER_AGENT,
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'hu-HU,hu;q=0.9,en-US;q=0.8,en;q=0.7',
-      'Referer': 'https://ingatlan.com/',
-      'Sec-Fetch-Dest': 'document',
-      'Sec-Fetch-Mode': 'navigate',
-      'Sec-Fetch-Site': 'same-origin',
-      'Upgrade-Insecure-Requests': '1',
-    },
-  });
-  if (resp.status === 403 && new URL(url).hostname.endsWith('ingatlan.com')) {
-    throw new Error('Ingatlan.com denied the request (403 Forbidden). The listing HTML is unavailable to the scraper; check the URL or use an authorized data source.');
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const resp = await fetch(url, {
+        headers: pageHeaders(url),
+        redirect: 'follow',
+        cache: 'no-store'
+      });
+      if ((resp.status === 429 || resp.status >= 500) && attempt === 0) {
+        await new Promise(resolve => setTimeout(resolve, 800 + Math.random() * 900));
+        continue;
+      }
+      if (resp.status === 403 && new URL(url).hostname.endsWith('ingatlan.com')) {
+        throw new Error('Ingatlan.com denied the request (403 Forbidden). The listing HTML is unavailable to the scraper; check the URL or use an authorized data source.');
+      }
+      if (!resp.ok) {
+        throw new Error(`Failed to fetch ${url}: ${resp.status} ${resp.statusText}`);
+      }
+      return resp.text();
+    } catch (error) {
+      lastError = error;
+      if (attempt > 0) throw error;
+      await new Promise(resolve => setTimeout(resolve, 600 + Math.random() * 700));
+    }
   }
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch ${url}: ${resp.status} ${resp.statusText}`);
-  }
-  return resp.text();
+  throw lastError;
 }
 
 /**
@@ -121,7 +133,12 @@ async function scrapeProperty(url) {
 
 function extractProperty(html, url) {
   const $ = cheerio.load(html);
-  return getExtractor(url).extract($, url);
+  const propertyUrl = resolvePropertyUrl($, url);
+  const imageBaseUrl = propertyUrl || (/ingatlan\.com/i.test(html) ? 'https://ingatlan.com/' : null);
+  const property = getExtractor(imageBaseUrl).extract($, imageBaseUrl);
+  property.url = propertyUrl;
+  property.listingId = getListingId(propertyUrl);
+  return property;
 }
 
 function readOpenGraph($) {
@@ -253,51 +270,197 @@ function parseRooms(value) {
   return match ? Number(match[0].replace(',', '.')) : null;
 }
 
-function collectImageUrls($, structuredData, ogImage) {
+const IMAGE_EXTENSION = /\.(?:jpe?g|png|webp|avif|gif|bmp)(?:[?#]|$)/i;
+const IMAGE_URL_IN_TEXT = /(?:https?:)?\/\/[^\s"'<>()\\]+?\.(?:jpe?g|png|webp|avif|gif|bmp)(?:\?[^\s"'<>()\\]*)?/gi;
+const IMAGE_URL_IN_QUOTES = /["']((?:https?:)?\/\/[^"']+?\.(?:jpe?g|png|webp|avif|gif|bmp)(?:\?[^"']*)?)["']/gi;
+const RELATIVE_IMAGE_IN_QUOTES = /["']([^"']+?\.(?:jpe?g|png|webp|avif|gif|bmp)(?:\?[^"']*)?)["']/gi;
+const TRACKING_IMAGE = /(?:logo|icon|sprite|pixel|spacer|placeholder|avatar|banner|advert|tracking|analytics|doubleclick|facebook|favicon|transparent|blank|1x1|2x2|spinner)/i;
+const KNOWN_IMAGE_HOST = /(^|\.)(?:img|images|cdn|static|media|photo|photos|cloudfront|akamai|imgix|unsplash)\.[a-z0-9.-]+$/i;
+const IMAGE_ATTRIBUTES = [
+  'src', 'data-src', 'data-original', 'data-lazy', 'data-lazy-src',
+  'data-url', 'data-image', 'data-flickity-lazyload', 'data-cropped',
+  'data-zoom', 'data-full', 'data-large', 'data-highres'
+];
+
+function collectImageUrls($, structuredData, ogImage, options = {}) {
+  const baseUrl = options.baseUrl || resolveBaseUrl($, options.html || $.html());
+  const rawHtml = options.html || $.html();
   const images = [];
+  const add = (value) => addImageUrl(images, value, baseUrl);
+
   $('img, picture source').each(function () {
-    const candidates = [$(this).attr('data-src'), $(this).attr('data-lazy-src'), $(this).attr('src')];
-    const srcset = $(this).attr('srcset');
-    if (srcset) candidates.push(srcset.split(',').map(item => item.trim().split(/\s+/)[0]).pop());
-    candidates.forEach(url => addImageUrl(images, url));
+    for (const attribute of IMAGE_ATTRIBUTES) add($(this).attr(attribute));
+    for (const attribute of ['srcset', 'data-srcset', 'data-lazy-srcset']) {
+      add(pickLargestSrcset($(this).attr(attribute)));
+    }
+    collectCssUrls($(this).attr('style')).forEach(add);
   });
-  collectUrlsFromGallery(structuredData).forEach(url => addImageUrl(images, url));
-  addImageUrl(images, ogImage);
-  return [...new Set(images)];
+
+  $('video[poster]').each(function () { add($(this).attr('poster')); });
+
+  $('a[href]').each(function () {
+    const href = $(this).attr('href');
+    if (href && IMAGE_EXTENSION.test(href)) add(href);
+  });
+
+  $('meta[property="og:image"], meta[property="og:image:secure_url"], meta[name="twitter:image"], meta[itemprop="image"]').each(function () {
+    add($(this).attr('content'));
+  });
+  $('link[rel="image_src"], link[rel="preload"][as="image"]').each(function () {
+    add($(this).attr('href'));
+  });
+
+  $('[style]').each(function () { collectCssUrls($(this).attr('style')).forEach(add); });
+  $('style').each(function () { collectCssUrls($(this).html()).forEach(add); });
+
+  collectUrlsFromGallery(structuredData, baseUrl).forEach(add);
+  add(ogImage);
+
+  const decodedHtml = decodeImageText(rawHtml);
+  for (const match of decodedHtml.matchAll(IMAGE_URL_IN_TEXT)) add(match[0]);
+  for (const match of decodedHtml.matchAll(IMAGE_URL_IN_QUOTES)) add(match[1]);
+  for (const match of decodedHtml.matchAll(RELATIVE_IMAGE_IN_QUOTES)) add(match[1]);
+
+  return images;
 }
 
-function collectUrlsFromGallery(data) {
+function collectUrlsFromGallery(data, baseUrl = null) {
   const urls = [];
   const preferred = /original|full|high.?res|large|高清/i;
+  const add = (value) => {
+    const normalized = normalizeImageUrl(value, baseUrl);
+    if (normalized && !urls.includes(normalized)) urls.push(normalized);
+  };
   const visit = (value) => {
     if (Array.isArray(value)) return value.forEach(visit);
     if (typeof value === 'string') {
-      if (isPropertyImage(value)) urls.push(value);
+      add(value);
       return;
     }
     if (!value || typeof value !== 'object') return;
-    const entries = Object.entries(value);
-    for (const [key, item] of entries) {
-      if (typeof item === 'string' && /^(url|src|image|images|imageurl|href|sourceurl|original(?:url)?|full(?:url)?|large(?:url)?|highresolution(?:url)?)$/i.test(key)) {
-        if (preferred.test(key)) urls.unshift(item);
-        else urls.push(item);
-      } else if (item && typeof item === 'object') visit(item);
+    for (const [key, item] of Object.entries(value)) {
+      if (typeof item === 'string' && /^(url|src|image|images|imageurl|href|sourceurl|original(?:url)?|full(?:url)?|large(?:url)?|highresolution(?:url)?|thumbnail(?:url)?)$/i.test(key)) {
+        if (preferred.test(key)) urls.unshift(...(normalizeImageUrl(item, baseUrl) ? [normalizeImageUrl(item, baseUrl)] : []));
+        else add(item);
+      } else if (item && typeof item === 'object') {
+        visit(item);
+      }
     }
   };
   visit(data);
-  return [...new Set(urls.filter(isPropertyImage))];
+  return [...new Set(urls)];
 }
 
-function addImageUrl(images, value) {
-  if (typeof value !== 'string' || !isPropertyImage(value)) return;
-  const url = value.startsWith('//') ? `https:${value}` : value;
-  if (!images.includes(url)) images.push(url);
+function collectCssUrls(value) {
+  const urls = [];
+  if (!value) return urls;
+  const pattern = /url\(\s*(['"]?)(.*?)\1\s*\)/gi;
+  let match;
+  while ((match = pattern.exec(value)) !== null) {
+    if (match[2]) urls.push(match[2]);
+  }
+  return urls;
+}
+
+function pickLargestSrcset(value) {
+  if (!value) return null;
+  const entries = value.split(',').map((part) => {
+    const pieces = part.trim().split(/\s+/);
+    const url = pieces[0];
+    const descriptor = pieces[1] || '';
+    const size = parseFloat(descriptor) || 0;
+    return { url, size };
+  }).filter((entry) => entry.url && !/^data:/i.test(entry.url));
+  if (entries.length === 0) return null;
+  entries.sort((a, b) => b.size - a.size);
+  return entries[0].url;
+}
+
+function decodeImageText(value) {
+  return String(value || '')
+    .replace(/\\u002F/gi, '/')
+    .replace(/\\u0026/gi, '&')
+    .replace(/\\\//g, '/')
+    .replace(/&amp;/gi, '&')
+    .replace(/&#x2F;/gi, '/')
+    .replace(/&#47;/g, '/')
+    .replace(/&quot;/gi, '"')
+    .replace(/^['"]|['"]$/g, '')
+    .trim();
+}
+
+function normalizeUrl(value, baseUrl) {
+  let text = decodeImageText(value);
+  if (!text) return null;
+  text = text.replace(/^url\(\s*/i, '').replace(/\s*\)$/i, '').replace(/^['"]|['"]$/g, '');
+  if (/^(?:data|blob|javascript|mailto):/i.test(text)) return null;
+  if (text.startsWith('//')) text = `https:${text}`;
+  try {
+    const url = new URL(text, baseUrl || undefined);
+    if (!/^https?:$/.test(url.protocol)) return null;
+    if (url.username || url.password) return null;
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeImageUrl(value, baseUrl) {
+  const resolved = normalizeUrl(value, baseUrl);
+  if (!resolved) return null;
+  try {
+    const url = new URL(resolved);
+    if (url.protocol === 'http:') url.protocol = 'https:';
+    const text = url.toString();
+    return isPropertyImage(text) ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+function addImageUrl(images, value, baseUrl = null) {
+  const normalized = normalizeImageUrl(value, baseUrl);
+  if (normalized && !images.includes(normalized)) images.push(normalized);
 }
 
 function isPropertyImage(value) {
-  return /^(https?:)?\/\//i.test(value)
-    && !/\.(?:svg)(?:[?#]|$)/i.test(value)
-    && !/(?:logo|icon|banner|avatar|placeholder)/i.test(value);
+  if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
+  if (/\.(?:svg)(?:[?#]|$)/i.test(value)) return false;
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  if (TRACKING_IMAGE.test(url.pathname)) return false;
+  if (IMAGE_EXTENSION.test(url.pathname)) return true;
+  return KNOWN_IMAGE_HOST.test(url.hostname)
+    || /(?:^|\/)(?:image|images|photo|photos|gallery|media|uploads?)\//i.test(url.pathname);
+}
+
+function resolvePropertyUrl($, explicitUrl) {
+  const explicit = normalizeUrl(explicitUrl, null);
+  const candidates = [
+    explicit,
+    $('link[rel="canonical"]').attr('href'),
+    $('meta[property="og:url"]').attr('content'),
+    $('meta[name="twitter:url"]').attr('content')
+  ];
+  for (const candidate of candidates) {
+    const resolved = normalizeUrl(candidate, explicit);
+    if (resolved) return resolved;
+  }
+  return explicit;
+}
+
+function resolveBaseUrl($, html, explicitUrl) {
+  const propertyUrl = resolvePropertyUrl($, explicitUrl);
+  if (propertyUrl) return propertyUrl;
+  const baseHref = normalizeUrl($('base[href]').attr('href'), normalizeUrl(explicitUrl, null));
+  if (baseHref) return baseHref;
+  if (/ingatlan\.com/i.test(html)) return 'https://ingatlan.com/';
+  return null;
 }
 
 function getListingId(url) {

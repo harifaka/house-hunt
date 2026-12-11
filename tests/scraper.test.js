@@ -134,5 +134,37 @@ describe('Scraper Utilities', () => {
       expect(property.listingId).toBeNull();
       expect(property.description).toBe('A complete saved-page description.');
     });
+
+    test('extracts current saved-page image sets, lazy attributes and relative URLs', () => {
+      const html = `<html><head>
+        <base href="https://ingatlan.com/">
+        <meta property="og:image" content="https://cdn.example.test/og-home.jpg">
+        <script id="__NEXT_DATA__" type="application/json">{"props":{"images":[{"originalUrl":"https://cdn.example.test/original.jpg"},{"url":"/images/gallery.jpg"}]}}</script>
+      </head><body>
+        <img src="/images/lead.jpg" data-src="//img.example.test/lazy.jpg"
+             srcset="/images/small.jpg 320w, /images/large.jpg 1200w">
+        <img src="https://cdn.example.test/logo.png">
+        <img src="https://cdn.example.test/1x1.gif">
+        <div style="background-image:url('https://cdn.example.test/bg.webp')"></div>
+        <a href="/images/linked.jpg">linked image</a>
+        <script>window.gallery=["https:\\/\\/cdn.example.test\\/escaped.jpg"];</script>
+      </body></html>`;
+
+      const property = extractProperty(html, null);
+      expect(property.url).toBeNull();
+      expect(property.imageUrls).toEqual(expect.arrayContaining([
+        'https://ingatlan.com/images/lead.jpg',
+        'https://ingatlan.com/images/gallery.jpg',
+        'https://ingatlan.com/images/large.jpg',
+        'https://ingatlan.com/images/linked.jpg',
+        'https://img.example.test/lazy.jpg',
+        'https://cdn.example.test/og-home.jpg',
+        'https://cdn.example.test/original.jpg',
+        'https://cdn.example.test/bg.webp',
+        'https://cdn.example.test/escaped.jpg'
+      ]));
+      expect(property.imageUrls).not.toContain('https://ingatlan.com/images/small.jpg');
+      expect(property.imageUrls.join(' ')).not.toMatch(/logo|1x1/i);
+    });
   });
 });

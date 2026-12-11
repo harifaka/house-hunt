@@ -1247,6 +1247,35 @@
         }
       },
       "additionalProperties": true
+    },
+    "ImageRefreshResult": {
+      "type": "object",
+      "required": [
+        "success",
+        "images",
+        "stored",
+        "failed"
+      ],
+      "properties": {
+        "success": {
+          "const": true
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "stored": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": true
     }
   },
   "x-route-contract": [
@@ -3374,6 +3403,24 @@
       "response": "application/pdf",
       "status": "implemented",
       "body": []
+    },
+    {
+      "method": "POST",
+      "path": "/property-finder/property/:id/refresh-images",
+      "summary": "Re-download and persist all source images for a scraped property.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [],
+      "body": [],
+      "response": "ImageRefreshResult",
+      "status": "implemented"
     },
     {
       "method": "POST",
