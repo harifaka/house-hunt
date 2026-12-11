@@ -2340,6 +2340,7 @@ select.form-control {
   left: 50%;
   bottom: 2.75rem;
   transform: translateX(-50%);
+  z-index: 3;
   width: min(80vw, 720px);
   padding: 0.55rem 0.9rem;
   border-radius: 999px;
@@ -2629,25 +2630,26 @@ select.form-control {
   color: var(--gray-600);
   text-align: center;
 }
-.image-gallery__edit {
-  position: absolute;
-  top: var(--sp-1);
-  left: var(--sp-1);
-  opacity: 0;
-  transition: opacity var(--duration) var(--ease);
-}
-.image-gallery__item:hover .image-gallery__edit {
-  opacity: 1;
-}
-.image-gallery__delete {
+.image-gallery__actions {
   position: absolute;
   top: var(--sp-1);
   right: var(--sp-1);
+  display: flex;
+  gap: var(--sp-1);
   opacity: 0;
   transition: opacity var(--duration) var(--ease);
 }
-.image-gallery__item:hover .image-gallery__delete {
+.image-gallery__item:hover .image-gallery__actions,
+.image-gallery__item:focus-within .image-gallery__actions {
   opacity: 1;
+}
+.image-gallery__action {
+  margin: 0;
+}
+@media (hover: none) {
+  .image-gallery__actions {
+    opacity: 1;
+  }
 }
 
 /* ----- Lightbox (Global Image Viewer) ----- */
@@ -2675,14 +2677,22 @@ select.form-control {
   cursor: default;
 }
 .lightbox-overlay__caption {
+  position: absolute;
+  left: 50%;
+  bottom: 3.25rem;
+  transform: translateX(-50%);
+  z-index: 2;
+  width: min(80vw, 720px);
+  max-width: 80vw;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  background: rgba(0,0,0,0.55);
   color: var(--white);
   font-size: var(--fs-sm);
-  margin-top: var(--sp-3);
   text-align: center;
-  max-width: 80vw;
-  opacity: 0.85;
   overflow: hidden;
   white-space: nowrap;
+  opacity: 1;
 }
 .lightbox-overlay__caption.is-marquee {
   text-align: left;

@@ -94,14 +94,16 @@
                 <% if (img.caption) { %>
                   <div class="image-gallery__caption"><%= img.caption %></div>
                 <% } %>
-                <form method="POST" action="/houses/<%= house.id %>/delete-image/<%= img.id %>" class="image-gallery__delete"
-                      onsubmit="return confirm('<%= lang === 'en' ? 'Delete this photo?' : 'Törli ezt a fotót?' %>')">
-                  <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
-                </form>
-                <button type="button" class="btn btn-sm btn-secondary image-gallery__edit"
-                        data-image-id="<%= img.id %>" data-caption="<%= img.caption || '' %>"
-                        onclick="editImageCaption(this)"
-                        title="<%= lang === 'en' ? 'Edit caption' : 'Felirat szerkesztése' %>">✏️</button>
+                <div class="image-gallery__actions">
+                  <button type="button" class="btn btn-sm btn-secondary image-gallery__action"
+                          data-image-id="<%= img.id %>" data-caption="<%= img.caption || '' %>"
+                          onclick="editImageCaption(this)"
+                          title="<%= lang === 'en' ? 'Edit caption' : 'Felirat szerkesztése' %>">✏️</button>
+                  <form method="POST" action="/houses/<%= house.id %>/delete-image/<%= img.id %>" class="image-gallery__action"
+                        onsubmit="return confirm('<%= lang === 'en' ? 'Delete this photo?' : 'Törli ezt a fotót?' %>')">
+                    <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
+                  </form>
+                </div>
               </div>
             <% }); %>
           </div>
@@ -665,10 +667,22 @@
                 item.appendChild(cap);
               }
 
+              var actions = document.createElement('div');
+              actions.className = 'image-gallery__actions';
+
+              var editBtn = document.createElement('button');
+              editBtn.type = 'button';
+              editBtn.className = 'btn btn-sm btn-secondary image-gallery__action';
+              editBtn.textContent = '✏️';
+              editBtn.dataset.imageId = img.id;
+              editBtn.dataset.caption = img.caption || '';
+              editBtn.addEventListener('click', function() { window.editImageCaption(editBtn); });
+              actions.appendChild(editBtn);
+
               var form = document.createElement('form');
               form.method = 'POST';
               form.action = '/houses/<%= house.id %>/delete-image/' + img.id;
-              form.className = 'image-gallery__delete';
+              form.className = 'image-gallery__action';
               form.addEventListener('submit', function(e) {
                 if (!confirm('<%= lang === "en" ? "Delete this photo?" : "Törli ezt a fotót?" %>')) {
                   e.preventDefault();
@@ -679,16 +693,8 @@
               btn.className = 'btn btn-sm btn-danger';
               btn.textContent = '🗑️';
               form.appendChild(btn);
-              item.appendChild(form);
-
-              var editBtn = document.createElement('button');
-              editBtn.type = 'button';
-              editBtn.className = 'btn btn-sm btn-secondary image-gallery__edit';
-              editBtn.textContent = '✏️';
-              editBtn.dataset.imageId = img.id;
-              editBtn.dataset.caption = img.caption || '';
-              editBtn.addEventListener('click', function() { window.editImageCaption(editBtn); });
-              item.appendChild(editBtn);
+              actions.appendChild(form);
+              item.appendChild(actions);
 
               gallery.appendChild(item);
             });
