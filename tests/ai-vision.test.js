@@ -115,7 +115,7 @@ describe('POST /api/houses/:id/analyze-vision', () => {
 
     const content = call.body.messages[0].content;
     expect(content[0].type).toBe('text');
-    expect(content[0].text).toContain('Analyze these property images');
+    expect(content[0].text).toContain('STRICT EVIDENCE RULES');
     expect(content.filter(part => part.type === 'image_url').map(part => part.image_url.url)).toEqual([
       'https://images.test/house-hunt/2026/01/front.jpg',
       'https://images.test/house-hunt/2026/01/kitchen.jpg'
@@ -136,7 +136,8 @@ describe('POST /api/houses/:id/analyze-vision', () => {
     const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
     expect(res.status).toBe(202);
     await waitForVisionStatus(houseId);
-    expect(visionCalls[0].body.messages[0].content[0].text).toContain('Elemezd ezeket az ingatlanfotókat');
+    expect(visionCalls[0].body.messages[0].content[0].text).toContain('Hungarian');
+    expect(visionCalls[0].body.messages[0].content[0].text).toContain('Parkolás / garázs');
   });
 
   test('renders the saved analysis on the house detail page', async () => {
@@ -148,8 +149,152 @@ describe('POST /api/houses/:id/analyze-vision', () => {
     const page = await request(app).get(`/houses/${houseId}?lang=en`);
     expect(page.status).toBe(200);
     expect(page.text).toContain('AI Vision Analysis');
-    expect(page.text).toContain('Analyze Images with DeepSeek');
+    expect(page.text).toContain('Analyze photos');
     expect(page.text).toContain('Structural condition: crack above the window. Repair needed.');
+  });
+
+  test('stores validated AI pre-answers and exposes the summary', async () => {
+    const houseId = await createHouse('Pre-answered House', [
+      'house-hunt/2026/01/front.jpg',
+      'house-hunt/2026/01/living.jpg'
+    ]);
+
+    visionResponse = {
+      status: 200,
+      body: {
+        choices: [{
+          finish_reason: 'stop',
+          message: {
+            content: JSON.stringify({
+              analysis: '# Report\n\nThe house is in good visible condition.',
+              summary: 'Two questions were answered from the photos; hidden systems were not assessed.',
+              answers: [
+                {
+                  question_id: 'q3',
+                  option_ids: ['q3_a'],
+                  confidence: 0.93,
+                  reason: 'Photo 1 shows a covered garage and paved yard parking.'
+                },
+                {
+                  question_id: 'q45',
+                  option_ids: ['q45_a'],
+                  confidence: 0.81,
+                  reason: 'Photo 2 shows intact, freshly painted interior walls.'
+                }
+              ]
+            })
+          }
+        }]
+      }
+    };
+
+    const res = await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
+    expect(res.status).toBe(202);
+    expect(res.body.questionCount).toBeGreaterThan(10);
+
+    const status = await waitForVisionStatus(houseId);
+    expect(status.body.status).toBe('completed');
+    expect(status.body.summary).toContain('Two questions');
+    expect(status.body.answerCount).toBe(2);
+
+    const call = visionCalls[0];
+    expect(call.body.response_format).toEqual({ type: 'json_object' });
+    expect(call.body.messages[0].content[0].text).toContain('STRICT EVIDENCE RULES');
+    expect(call.body.messages[0].content[0].text).toContain('[q3] single_choice');
+
+    const db = await getDb();
+    try {
+      const house = await db.prepare(
+        'SELECT ai_vision_summary, ai_vision_answer_count, ai_vision_notes FROM houses WHERE id = ?'
+      ).get(houseId);
+      expect(house.ai_vision_summary).toContain('Two questions');
+      expect(house.ai_vision_answer_count).toBe(2);
+      expect(house.ai_vision_notes).toContain('good visible condition');
+
+      const answers = await db.prepare(
+        'SELECT question_id, option_id, answer_source, ai_reason, ai_confidence, ai_analyzed_at FROM answers WHERE house_id = ? ORDER BY question_id'
+      ).all(houseId);
+      expect(answers).toHaveLength(2);
+      expect(answers[0]).toMatchObject({
+        question_id: 'q3',
+        option_id: 'q3_a',
+        answer_source: 'ai_vision'
+      });
+      expect(answers[0].ai_reason).toContain('Photo 1');
+      expect(answers[0].ai_confidence).toBeCloseTo(0.93);
+      expect(answers[0].ai_analyzed_at).toBeTruthy();
+    } finally {
+      await db.close();
+    }
+
+    const groupPage = await request(app).get(`/quiz/${houseId}/lot_environment?lang=en`);
+    expect(groupPage.status).toBe(200);
+    expect(groupPage.text).toContain('AI suggestion');
+    expect(groupPage.text).toContain('Photo 1 shows a covered garage');
+  });
+
+  test('does not overwrite a manually answered question', async () => {
+    const houseId = await createHouse('Manual Answer House', ['house-hunt/2026/01/photo.jpg']);
+
+    const db = await getDb();
+    try {
+      await db.prepare(
+        'INSERT INTO answers (house_id, question_id, option_id, answer_source) VALUES (?, ?, ?, ?)'
+      ).run(houseId, 'q3', 'q3_b', 'manual');
+    } finally {
+      await db.close();
+    }
+
+    visionResponse = {
+      status: 200,
+      body: {
+        choices: [{
+          finish_reason: 'stop',
+          message: {
+            content: JSON.stringify({
+              analysis: '# Report',
+              summary: 'One new answer was added.',
+              answers: [
+                {
+                  question_id: 'q3',
+                  option_ids: ['q3_a'],
+                  confidence: 0.9,
+                  reason: 'Photo 1 shows a garage.'
+                },
+                {
+                  question_id: 'q45',
+                  option_ids: ['q45_a'],
+                  confidence: 0.85,
+                  reason: 'The walls look intact.'
+                }
+              ]
+            })
+          }
+        }]
+      }
+    };
+
+    await request(app).post(`/api/houses/${houseId}/analyze-vision`).send({});
+    const status = await waitForVisionStatus(houseId);
+    expect(status.body.status).toBe('completed');
+    expect(status.body.answerCount).toBe(1);
+
+    const checkDb = await getDb();
+    try {
+      const manual = await checkDb.prepare(
+        'SELECT option_id, answer_source FROM answers WHERE house_id = ? AND question_id = ?'
+      ).get(houseId, 'q3');
+      expect(manual.option_id).toBe('q3_b');
+      expect(manual.answer_source).toBe('manual');
+
+      const ai = await checkDb.prepare(
+        'SELECT option_id, answer_source FROM answers WHERE house_id = ? AND question_id = ?'
+      ).get(houseId, 'q45');
+      expect(ai.option_id).toBe('q45_a');
+      expect(ai.answer_source).toBe('ai_vision');
+    } finally {
+      await checkDb.close();
+    }
   });
 
   test('returns 404 for an unknown house', async () => {

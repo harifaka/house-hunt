@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const { getDb } = require('./database');
 const { publicUrlFor } = require('./image-service');
+const { validateVisionAnswers } = require('./vision-question-map');
 
 /**
  * Call the configured LLM endpoint with a prompt.
@@ -63,6 +64,7 @@ const DEFAULT_VISION_MODEL = 'deepseek-v4-flash-vision-exp';
 const VISION_MAX_IMAGES = 12;
 const VISION_TIMEOUT_MS = 120000;
 const DEFAULT_VISION_MAX_TOKENS = 3000;
+const DEFAULT_VISION_QA_MAX_TOKENS = 6000;
 
 const DEFAULT_VISION_PROMPT = 'Analyze these property images. Identify structural conditions, ' +
   'note visible damages (cracks, leaks), estimate the overall state of the rooms, and list potential repair needs.';
@@ -140,6 +142,13 @@ function visionMaxTokens() {
     : DEFAULT_VISION_MAX_TOKENS;
 }
 
+function visionQaMaxTokens() {
+  const configured = Number.parseInt(process.env.DEEPSEEK_QA_MAX_TOKENS || '', 10);
+  return Number.isFinite(configured) && configured > 0
+    ? configured
+    : DEFAULT_VISION_QA_MAX_TOKENS;
+}
+
 function describeVisionFailure(providerStatus, details) {
   if (providerStatus === 401 || providerStatus === 403) {
     return 'DeepSeek authentication failed — check DEEPSEEK_API_KEY';
@@ -161,32 +170,48 @@ function visionErrorStatus(providerStatus) {
 }
 
 /**
- * Analyze several property images with a vision-capable DeepSeek model.
- *
- * Images are referenced by public URL (R2 public bucket domain), so the model
- * downloads them itself — nothing is uploaded from this process.
- *
- * @param {string[]} imageUrls - public image URLs
- * @param {string} [prompt] - instruction sent alongside the images
- * @param {{config?: object}} [options]
- * @returns {Promise<string>} analysis text
+ * Extract the assistant text from a chat completion choice. Some providers
+ * return an array of content parts instead of a plain string.
  */
-async function analyzePropertyImages(imageUrls, prompt, options = {}) {
-  const urls = normalizeImageUrls(imageUrls);
-  if (urls.length === 0) {
-    throw visionError('No publicly accessible image URLs to analyze', 400, 'NO_IMAGES');
+function extractVisionText(choice) {
+  const content = choice && choice.message ? choice.message.content : null;
+  if (Array.isArray(content)) {
+    return content.map(part => (typeof part === 'string' ? part : (part && part.text) || '')).join('\n').trim();
   }
+  return typeof content === 'string' ? content.trim() : '';
+}
 
-  const config = options.config || await getVisionConfig();
-  if (!config.apiKey) {
-    throw visionError(
-      'DeepSeek Vision is not configured. Set DEEPSEEK_API_KEY (see .env.example).',
-      503,
-      'AI_NOT_CONFIGURED'
-    );
+/**
+ * Parse a JSON answer from the vision model. Models occasionally wrap JSON in
+ * a markdown fence despite being asked not to, so accept that form too.
+ */
+function parseVisionJsonPayload(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return null;
+
+  const candidates = [trimmed];
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced) candidates.push(fenced[1].trim());
+  const first = trimmed.indexOf('{');
+  const last = trimmed.lastIndexOf('}');
+  if (first >= 0 && last > first) candidates.push(trimmed.slice(first, last + 1));
+
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch (_error) {
+      // Try the next candidate.
+    }
   }
+  return null;
+}
 
-  const text = typeof prompt === 'string' && prompt.trim() ? prompt.trim() : DEFAULT_VISION_PROMPT;
+/**
+ * Send one OpenAI-compatible vision request and return the text plus the
+ * provider metadata needed for error handling.
+ */
+async function requestVisionCompletion(urls, prompt, config, options = {}) {
   const endpoint = visionEndpoint(config.baseUrl);
   if (!endpoint) {
     throw visionError('DEEPSEEK_BASE_URL is not configured', 503, 'AI_NOT_CONFIGURED');
@@ -197,16 +222,19 @@ async function analyzePropertyImages(imageUrls, prompt, options = {}) {
     messages: [{
       role: 'user',
       content: [
-        { type: 'text', text },
+        { type: 'text', text: prompt },
         ...urls.map(url => ({ type: 'image_url', image_url: { url } }))
       ]
     }],
-    temperature: 0.2,
-    max_tokens: visionMaxTokens(),
+    temperature: options.temperature == null ? 0.2 : options.temperature,
+    max_tokens: options.maxTokens || visionMaxTokens(),
     stream: false
   };
   if (isDeepSeekVision(config)) {
     body.thinking = { type: 'disabled' };
+  }
+  if (options.responseFormat) {
+    body.response_format = options.responseFormat;
   }
 
   let response;
@@ -215,7 +243,7 @@ async function analyzePropertyImages(imageUrls, prompt, options = {}) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${config.apiKey}`
+        Authorization: 'Bearer ' + config.apiKey
       },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(VISION_TIMEOUT_MS)
@@ -225,7 +253,7 @@ async function analyzePropertyImages(imageUrls, prompt, options = {}) {
     throw visionError(
       timedOut
         ? 'DeepSeek Vision request timed out'
-        : `DeepSeek Vision request failed: ${error.message}`,
+        : 'DeepSeek Vision request failed: ' + error.message,
       timedOut ? 504 : 502,
       timedOut ? 'AI_TIMEOUT' : 'AI_UNREACHABLE'
     );
@@ -249,18 +277,16 @@ async function analyzePropertyImages(imageUrls, prompt, options = {}) {
   }
 
   const choice = data && data.choices && data.choices[0];
-  const content = choice && choice.message ? choice.message.content : null;
-  const analysis = Array.isArray(content)
-    ? content.map(part => (typeof part === 'string' ? part : (part && part.text) || '')).join('\n').trim()
-    : (typeof content === 'string' ? content.trim() : '');
+  const text = extractVisionText(choice);
 
-  if (!analysis) {
+  if (!text) {
     throw visionError('DeepSeek returned an empty analysis', 502, 'AI_EMPTY_RESPONSE');
   }
 
   // A reasoning model can stop at max_tokens after emitting only an intro.
   // Do not persist such a stub as a completed analysis.
-  if (choice.finish_reason === 'length' && analysis.length < 200) {
+  const minLength = Number.isFinite(options.minLength) ? options.minLength : 200;
+  if (choice.finish_reason === 'length' && text.length < minLength) {
     throw visionError(
       'DeepSeek stopped before the analysis was complete — increase DEEPSEEK_MAX_TOKENS',
       502,
@@ -268,7 +294,104 @@ async function analyzePropertyImages(imageUrls, prompt, options = {}) {
     );
   }
 
-  return analysis;
+  return {
+    text,
+    finishReason: (choice && choice.finish_reason) || null,
+    usage: (data && data.usage) || null
+  };
+}
+
+/**
+ * Analyze several property images with a vision-capable DeepSeek model.
+ *
+ * Images are referenced by public URL (R2 public bucket domain) or embedded as
+ * data URLs, so the model receives the pixels directly.
+ *
+ * @param {string[]} imageUrls - public image URLs or data:image URLs
+ * @param {string} [prompt] - instruction sent alongside the images
+ * @param {{config?: object}} [options]
+ * @returns {Promise<string>} analysis text
+ */
+async function analyzePropertyImages(imageUrls, prompt, options = {}) {
+  const urls = normalizeImageUrls(imageUrls);
+  if (urls.length === 0) {
+    throw visionError('No publicly accessible image URLs to analyze', 400, 'NO_IMAGES');
+  }
+
+  const config = options.config || await getVisionConfig();
+  if (!config.apiKey) {
+    throw visionError(
+      'DeepSeek Vision is not configured. Set DEEPSEEK_API_KEY (see .env.example).',
+      503,
+      'AI_NOT_CONFIGURED'
+    );
+  }
+
+  const text = typeof prompt === 'string' && prompt.trim() ? prompt.trim() : DEFAULT_VISION_PROMPT;
+  const result = await requestVisionCompletion(urls, text, config, {
+    maxTokens: visionMaxTokens()
+  });
+  return result.text;
+}
+
+/**
+ * One vision call that returns both a human-readable condition report and
+ * structured answers for the visually verifiable inspection questions.
+ *
+ * The question catalog comes from vision-question-map.js. Only answers whose
+ * question, option and written reason validate are returned.
+ */
+async function analyzePropertyImagesWithQuestions(imageUrls, questionCatalog, prompt, options = {}) {
+  const urls = normalizeImageUrls(imageUrls);
+  if (urls.length === 0) {
+    throw visionError('No publicly accessible image URLs to analyze', 400, 'NO_IMAGES');
+  }
+
+  const config = options.config || await getVisionConfig();
+  if (!config.apiKey) {
+    throw visionError(
+      'DeepSeek Vision is not configured. Set DEEPSEEK_API_KEY (see .env.example).',
+      503,
+      'AI_NOT_CONFIGURED'
+    );
+  }
+
+  const text = typeof prompt === 'string' && prompt.trim() ? prompt.trim() : DEFAULT_VISION_PROMPT;
+  const result = await requestVisionCompletion(urls, text, config, {
+    maxTokens: options.maxTokens || visionQaMaxTokens(),
+    responseFormat: { type: 'json_object' },
+    minLength: 40
+  });
+
+  const parsed = parseVisionJsonPayload(result.text);
+  if (!parsed) {
+    // Older prompts/providers may return a plain report. Keep the analysis
+    // usable instead of failing the whole job, but there are no structured
+    // answers to store in that case.
+    return {
+      analysis: result.text,
+      summary: '',
+      answers: [],
+      usage: result.usage
+    };
+  }
+
+  const analysis = String(parsed.analysis || parsed.report || '').trim();
+  const summary = String(parsed.summary || '').trim();
+  const answers = validateVisionAnswers(parsed.answers, questionCatalog, {
+    minConfidence: options.minConfidence
+  });
+
+  if (!analysis && !summary && answers.length === 0) {
+    throw visionError('DeepSeek returned no usable analysis or answers', 502, 'AI_EMPTY_RESPONSE');
+  }
+
+  return {
+    analysis: analysis || summary,
+    summary,
+    answers,
+    usage: result.usage
+  };
 }
 
 /**
@@ -553,6 +676,7 @@ module.exports = {
   getAIConfig,
   getVisionConfig,
   analyzePropertyImages,
+  analyzePropertyImagesWithQuestions,
   computeImageHash,
   analyzeImage,
   generateReport,

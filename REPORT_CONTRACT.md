@@ -110,8 +110,8 @@ Route ordering note: static segments (`/answer`, `/upload`, `/attach-image`,
 | GET | `/api/ai/report/:reportId` | P `reportId` | `AIReport` with parsed `sections`; `404` |
 | POST | `/api/ai/analyze-image` | B `imagePath` (required), `answerId` | `ImageAnalysis`; `400` missing path/AI; `500` analysis failed; rate limited |
 | PUT | `/api/answers/:answerId/description` | P `answerId`; B `description` | `200 { success: true }`; `404` |
-| POST | `/api/houses/:id/analyze-vision` | P `id`; Q `lang` | `202 VisionJobStarted` (`running` + imageCount); preflight errors `HOUSE_NOT_FOUND`, `NO_IMAGES`, `IMAGES_NOT_PUBLIC`, `AI_NOT_CONFIGURED`; rate limited |
-| GET | `/api/houses/:id/vision-status` | P `id` | `VisionStatus` (`idle/running/completed/failed`, analysis, error, code) |
+| POST | `/api/houses/:id/analyze-vision` | P `id`; Q `lang` | `202 VisionJobStarted` (`running` + imageCount + questionCount); preflight errors `HOUSE_NOT_FOUND`, `NO_IMAGES`, `IMAGES_NOT_PUBLIC`, `AI_NOT_CONFIGURED`; rate limited |
+| GET | `/api/houses/:id/vision-status` | P `id` | `VisionStatus` (`idle/running/completed/failed`, analysis, summary, answerCount, error, code) |
 | GET | `/api/houses` | Q `lang` | `array<House>` with scores |
 | GET | `/api/houses/:id` | P `id`; Q `lang` | `HouseReport`; `404` |
 

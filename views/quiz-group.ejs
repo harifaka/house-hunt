@@ -26,9 +26,25 @@
       <a href="/quiz/<%= house.id %>" class="btn btn-ghost btn-sm">← <%= t.quiz %></a>
     </div>
 
+    <%
+      var aiAnswered = group.questions.filter(function(q) {
+        return q.currentAnswer && q.currentAnswer.answer_source === 'ai_vision';
+      }).length;
+    %>
+    <% if (aiAnswered > 0) { %>
+      <div class="ai-preanalysis-banner mb-4">
+        <div class="ai-preanalysis-banner__title">🤖 <%= lang === 'en' ? 'AI photo pre-analysis' : 'AI fotó előelemzés' %></div>
+        <div class="text-sm">
+          <%= lang === 'en'
+            ? aiAnswered + ' question(s) in this group were pre-answered from the photos. Only visually supported answers are filled in; review and change them if needed.'
+            : aiAnswered + ' kérdés előválaszolva a fotók alapján. Csak a képen látható dolgok alapján; nézd át és szükség esetén módosítsd.' %>
+        </div>
+      </div>
+    <% } %>
+
     <form method="POST" action="/quiz/<%= house.id %>/<%= group.id %>" id="quiz-form">
       <% group.questions.forEach(function(q, qi) { %>
-        <div class="card mb-4 animate-fade-in quiz-question" id="question-<%= q.id %>">
+        <div class="card mb-4 animate-fade-in quiz-question<%= q.currentAnswer && q.currentAnswer.answer_source === 'ai_vision' ? ' quiz-question--ai' : '' %>" id="question-<%= q.id %>">
           <div class="card__body">
             <div class="quiz-question__weight"><%= t.weight %>: <%= q.weight %>
               <span class="live-edit-badge"><%= lang === 'en' ? '● Editing' : '● Szerkesztés' %></span>
@@ -76,6 +92,15 @@
                 </label>
               <% }); %>
             </div>
+
+            <% if (q.currentAnswer && q.currentAnswer.answer_source === 'ai_vision') { %>
+              <div class="ai-answer-note">
+                <span class="ai-answer-note__badge">
+                  🤖 <%= lang === 'en' ? 'AI suggestion' : 'AI javaslat' %><% if (q.currentAnswer.ai_confidence) { %> · <%= Math.round(q.currentAnswer.ai_confidence * 100) %>%<% } %>
+                </span>
+                <span class="ai-answer-note__text"><%= q.currentAnswer.ai_reason || (lang === 'en' ? 'Based on the visible photos.' : 'A látható fotók alapján.') %></span>
+              </div>
+            <% } %>
 
             <!-- Notes & Image Actions (aligned row) -->
             <div class="quiz-question__actions">

@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS houses (
   ai_vision_status TEXT DEFAULT 'idle',
   ai_vision_error TEXT,
   ai_vision_error_code TEXT,
+  ai_vision_summary TEXT,
+  ai_vision_answer_count INTEGER DEFAULT 0,
   source TEXT DEFAULT 'manual',
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
@@ -27,6 +29,10 @@ CREATE TABLE IF NOT EXISTS answers (
   notes TEXT,
   image_path TEXT,
   image_description TEXT,
+  answer_source TEXT DEFAULT 'manual',
+  ai_reason TEXT,
+  ai_confidence DOUBLE PRECISION,
+  ai_analyzed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ DEFAULT NOW(),
   UNIQUE (house_id, question_id)
 );
@@ -138,6 +144,12 @@ ALTER TABLE house_images ADD COLUMN IF NOT EXISTS thumb_filename TEXT;
 ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_status TEXT DEFAULT 'idle';
 ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_error TEXT;
 ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_error_code TEXT;
+ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_summary TEXT;
+ALTER TABLE houses ADD COLUMN IF NOT EXISTS ai_vision_answer_count INTEGER DEFAULT 0;
+ALTER TABLE answers ADD COLUMN IF NOT EXISTS answer_source TEXT DEFAULT 'manual';
+ALTER TABLE answers ADD COLUMN IF NOT EXISTS ai_reason TEXT;
+ALTER TABLE answers ADD COLUMN IF NOT EXISTS ai_confidence DOUBLE PRECISION;
+ALTER TABLE answers ADD COLUMN IF NOT EXISTS ai_analyzed_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS heating_calculations (
   id TEXT PRIMARY KEY,

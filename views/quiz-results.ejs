@@ -151,6 +151,12 @@
                   <% if (q.answer && q.answer.notes) { %>
                     <div class="text-xs text-muted mt-1">📝 <%= q.answer.notes %></div>
                   <% } %>
+                  <% if (q.answer && q.answer.answer_source === 'ai_vision' && q.answer.ai_reason) { %>
+                    <div class="ai-answer-note">
+                      <span class="ai-answer-note__badge">🤖 <%= lang === 'en' ? 'AI suggestion' : 'AI javaslat' %></span>
+                      <span class="ai-answer-note__text"><%= q.answer.ai_reason %></span>
+                    </div>
+                  <% } %>
                   <% if (q.answer && q.answer.image_path) { %>
                     <div class="mt-1">
                       <img src="<%= imageSrc(q.answer.image_path) %>"

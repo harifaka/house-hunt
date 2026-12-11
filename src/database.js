@@ -298,6 +298,8 @@ const SCHEMA_SQL = `
     ai_vision_status TEXT DEFAULT 'idle',
     ai_vision_error TEXT,
     ai_vision_error_code TEXT,
+    ai_vision_summary TEXT,
+    ai_vision_answer_count INTEGER DEFAULT 0,
     source TEXT DEFAULT 'manual',
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
@@ -311,6 +313,10 @@ const SCHEMA_SQL = `
     notes TEXT,
     image_path TEXT,
     image_description TEXT,
+    answer_source TEXT DEFAULT 'manual',
+    ai_reason TEXT,
+    ai_confidence REAL,
+    ai_analyzed_at TEXT,
     created_at TEXT DEFAULT (datetime('now')),
     FOREIGN KEY (house_id) REFERENCES houses(id) ON DELETE CASCADE,
     UNIQUE(house_id, question_id)
@@ -527,6 +533,18 @@ async function initDb() {
   if (!answerColumns.includes('image_description')) {
     await db.exec('ALTER TABLE answers ADD COLUMN image_description TEXT');
   }
+  if (!answerColumns.includes('answer_source')) {
+    await db.exec("ALTER TABLE answers ADD COLUMN answer_source TEXT DEFAULT 'manual'");
+  }
+  if (!answerColumns.includes('ai_reason')) {
+    await db.exec('ALTER TABLE answers ADD COLUMN ai_reason TEXT');
+  }
+  if (!answerColumns.includes('ai_confidence')) {
+    await db.exec('ALTER TABLE answers ADD COLUMN ai_confidence REAL');
+  }
+  if (!answerColumns.includes('ai_analyzed_at')) {
+    await db.exec('ALTER TABLE answers ADD COLUMN ai_analyzed_at TEXT');
+  }
 
   const houseColumns = (await getTableColumns(db, 'houses')).map(column => column.name);
   if (!houseColumns.includes('description')) {
@@ -546,6 +564,12 @@ async function initDb() {
   }
   if (!houseColumns.includes('ai_vision_error_code')) {
     await db.exec('ALTER TABLE houses ADD COLUMN ai_vision_error_code TEXT');
+  }
+  if (!houseColumns.includes('ai_vision_summary')) {
+    await db.exec('ALTER TABLE houses ADD COLUMN ai_vision_summary TEXT');
+  }
+  if (!houseColumns.includes('ai_vision_answer_count')) {
+    await db.exec('ALTER TABLE houses ADD COLUMN ai_vision_answer_count INTEGER DEFAULT 0');
   }
   const houseImageColumns = (await getTableColumns(db, 'house_images')).map(column => column.name);
   if (!houseImageColumns.includes('thumb_filename')) {

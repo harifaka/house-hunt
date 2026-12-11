@@ -146,14 +146,14 @@
               <span class="badge badge--info text-xs">DeepSeek</span>
             </div>
             <button type="button" class="btn btn-sm btn-accent" id="ai-vision-btn">
-              🤖 <%= lang === 'en' ? 'Analyze Images with DeepSeek' : 'Képek elemzése DeepSeekkel' %>
+              🤖 <%= lang === 'en' ? 'Analyze photos & pre-answer questions' : 'Fotók elemzése + kérdések előválaszolása' %>
             </button>
           </div>
           <div class="card__body">
             <p class="text-muted text-sm mb-3">
               <%= lang === 'en'
-                ? 'Runs only when you click the button, so no API cost is incurred on page views. The analysis is saved with this house.'
-                : 'Csak gombnyomásra fut le, így az oldalmegnyitások nem generálnak API-költséget. Az elemzés a házhoz mentődik.' %>
+                ? 'Runs only when you click the button, so no API cost is incurred on page views. It analyses the first 12 photos and pre-fills only the inspection questions that the photos visibly support. A hidden feature is never marked as missing.'
+                : 'Csak gombnyomásra fut le, így az oldalmegnyitások nem generálnak API-költséget. Az első 12 fotót elemzi, és csak azokat a felmérő kérdéseket válaszolja elő, amelyeket a fotók láthatóan alátámasztanak. Ami nem látszik, azt nem jelöli hiányzónak.' %>
             </p>
             <div class="ai-vision-loading" id="ai-vision-loading" style="display:none;">
               <div class="spinner"></div>
@@ -164,6 +164,16 @@
             </p>
             <div class="ai-vision-result" id="ai-vision-result"<% if (!house.ai_vision_notes) { %> style="display:none;"<% } %>>
               <div class="ai-vision-result__content" id="ai-vision-content"><%= house.ai_vision_notes || '' %></div>
+              <div class="ai-vision-summary" id="ai-vision-summary"<% if (!house.ai_vision_summary) { %> style="display:none;"<% } %>>
+                <div class="ai-vision-summary__title">
+                  🤖 <%= lang === 'en' ? 'AI pre-answers' : 'AI előválaszok' %>
+                  <span class="badge badge--info text-xs" id="ai-vision-answer-count"><%= house.ai_vision_answer_count || 0 %> <%= lang === 'en' ? 'questions' : 'kérdés' %></span>
+                </div>
+                <div class="text-sm" id="ai-vision-summary-text"><%= house.ai_vision_summary || '' %></div>
+                <a href="/quiz/<%= house.id %>" class="btn btn-sm btn-accent mt-2">
+                  📋 <%= lang === 'en' ? 'Open the inspection questionnaire' : 'Ugrás a felmérőhöz' %>
+                </a>
+              </div>
             </div>
           </div>
         </section>
@@ -526,6 +536,9 @@
     var emptyEl = document.getElementById('ai-vision-empty');
     var resultEl = document.getElementById('ai-vision-result');
     var contentEl = document.getElementById('ai-vision-content');
+    var summaryEl = document.getElementById('ai-vision-summary');
+    var summaryTextEl = document.getElementById('ai-vision-summary-text');
+    var answerCountEl = document.getElementById('ai-vision-answer-count');
     if (!visionBtn || !contentEl) return;
 
     function escapeHtml(value) {
@@ -600,6 +613,21 @@
       loadingEl.style.display = running ? 'flex' : 'none';
     }
 
+    function renderSummary(data) {
+      if (!summaryEl) return;
+      var text = (data && data.summary) || '';
+      var count = (data && data.answerCount) || 0;
+      if (answerCountEl) {
+        answerCountEl.textContent = count + ' ' + '<%= lang === "en" ? "questions" : "kérdés" %>';
+      }
+      if (text) {
+        if (summaryTextEl) summaryTextEl.textContent = text;
+        summaryEl.style.display = 'block';
+      } else {
+        summaryEl.style.display = 'none';
+      }
+    }
+
     function pollVisionStatus() {
       if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
       fetch('/api/houses/<%= house.id %>/vision-status')
@@ -609,6 +637,7 @@
             setVisionRunning(true);
             emptyEl.style.display = 'none';
             resultEl.style.display = 'none';
+            if (summaryEl) summaryEl.style.display = 'none';
             pollTimer = setTimeout(pollVisionStatus, 3000);
             return;
           }
@@ -617,6 +646,7 @@
             contentEl.innerHTML = renderMarkdown(data.analysis);
             resultEl.style.display = 'block';
             emptyEl.style.display = 'none';
+            renderSummary(data);
             window.showToast('<%= lang === "en" ? "AI vision analysis saved" : "AI képelemzés elmentve" %>', 'success');
           } else if (data.status === 'failed') {
             if (contentEl.textContent.trim()) resultEl.style.display = 'block';
@@ -636,6 +666,7 @@
       setVisionRunning(true);
       emptyEl.style.display = 'none';
       resultEl.style.display = 'none';
+      if (summaryEl) summaryEl.style.display = 'none';
 
       fetch('/api/houses/<%= house.id %>/analyze-vision', {
         method: 'POST',

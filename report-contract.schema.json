@@ -1301,6 +1301,10 @@
         "startedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "questionCount": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": true
@@ -1344,6 +1348,16 @@
             "string",
             "null"
           ]
+        },
+        "summary": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "answerCount": {
+          "type": "integer",
+          "minimum": 0
         }
       },
       "additionalProperties": true

@@ -46,6 +46,20 @@
       </div>
     <% } %>
 
+    <% if (house.ai_vision_answer_count > 0) { %>
+      <div class="ai-preanalysis-banner mb-6 animate-slide-up">
+        <div class="ai-preanalysis-banner__title">🤖 <%= lang === 'en' ? 'AI photo pre-analysis is ready' : 'AI fotó előelemzés elkészült' %></div>
+        <div class="text-sm">
+          <%= lang === 'en'
+            ? house.ai_vision_answer_count + ' question(s) were pre-answered from the property photos. Only visible evidence was used; not visible does not mean missing.'
+            : house.ai_vision_answer_count + ' kérdés előválaszolva az ingatlanfotók alapján. Csak a látható bizonyítékokat használtuk; ami nem látszik, az nem jelenti, hogy nincs.' %>
+        </div>
+        <div class="mt-2">
+          <a href="/houses/<%= house.id %>" class="btn btn-sm btn-ghost">🏠 <%= lang === 'en' ? 'View photo analysis' : 'Fotóelemzés megtekintése' %></a>
+        </div>
+      </div>
+    <% } %>
+
     <!-- Group Cards -->
     <div class="grid grid-2 mb-6">
       <% groups.forEach(function(group) { %>

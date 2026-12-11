@@ -3406,6 +3406,65 @@ select.form-control {
   font-size: 0.875em;
 }
 
+.ai-vision-summary {
+  margin-top: var(--sp-4);
+  padding: var(--sp-4);
+  background: var(--white);
+  border: 1px solid var(--accent-light);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.ai-vision-summary__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+  font-weight: 700;
+}
+
+.ai-preanalysis-banner {
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--gray-50);
+  border: 1px solid var(--accent-light);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.ai-preanalysis-banner__title {
+  margin-bottom: var(--sp-1);
+  font-weight: 700;
+}
+
+.ai-answer-note {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--gray-50);
+  border: 1px dashed var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.ai-answer-note__badge {
+  color: var(--accent-dark);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ai-answer-note__text {
+  color: var(--gray-700);
+  font-size: var(--fs-sm);
+}
+
+.quiz-question--ai {
+  border-left: 3px solid var(--accent);
+}
+
 /* ============================================================
    Mobile Resource Saver & Reduced Motion
    ============================================================ */

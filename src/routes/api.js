@@ -7,8 +7,10 @@ const PDFDocument = require('pdfkit');
 const rateLimit = require('express-rate-limit');
 const { getDb } = require('../database');
 const { getAllQuestions, getGroups, getGroupQuestions, calculateScore } = require('../questions');
-const { getAIConfig, getVisionConfig, generateReport, analyzeImage, computeImageHash, analyzePropertyImages, VISION_MAX_IMAGES } = require('../ai-service');
+const { getAIConfig, getVisionConfig, generateReport, analyzeImage, computeImageHash, analyzePropertyImagesWithQuestions, VISION_MAX_IMAGES } = require('../ai-service');
 const { publicUrlFor, getImageBlob } = require('../image-service');
+const { getVisionQuestionCatalog, buildVisionQuestionPrompt } = require('../vision-question-map');
+const { applyVisionAnswers } = require('../vision-answer-service');
 const { logger } = require('../logger');
 
 // --- Helpers ---
@@ -867,29 +869,21 @@ router.put('/answers/:answerId/description', async (req, res) => {
 
 // --- AI Vision (DeepSeek) ---
 
-const VISION_ANALYSIS_PROMPTS = {
-  en: 'Analyze these property images. Identify structural conditions, note visible damages (cracks, leaks), ' +
-    'estimate the overall state of the rooms, and list potential repair needs. ' +
-    'Answer in English using short markdown sections.',
-  hu: 'Elemezd ezeket az ingatlanfotókat. Azonosítsd a szerkezeti állapotot, említsd meg a látható károsodásokat ' +
-    '(repedések, szivárgások), becsüld meg a helyiségek általános állapotát, és sorold fel a lehetséges javítási igényeket. ' +
-    'Válaszolj magyarul, rövid markdown szakaszokkal.'
-};
-
 // Build at most 12 vision inputs. Database-backed images are embedded as data
 // URLs so DeepSeek never has to download them through Cloudflare (which can
 // challenge the model's image fetcher). External URLs remain URL references.
-async function buildVisionPayloads(images) {
-  const payloads = [];
+async function buildVisionInputs(images) {
+  const inputs = [];
   for (const image of images) {
-    if (payloads.length >= VISION_MAX_IMAGES) break;
+    if (inputs.length >= VISION_MAX_IMAGES) break;
+    const caption = String(image.caption || '').trim();
     const match = String(image.filename || '').match(/^\/images\/([A-Za-z0-9-]+)$/);
     if (match) {
       try {
         const blob = await getImageBlob(match[1]);
         const contentType = String((blob && blob.content_type) || '').toLowerCase();
         if (blob && blob.data && /^image\/(jpeg|png|webp|gif|bmp)$/.test(contentType)) {
-          payloads.push('data:' + contentType + ';base64,' + blob.data);
+          inputs.push({ url: 'data:' + contentType + ';base64,' + blob.data, caption });
           continue;
         }
       } catch (_error) {
@@ -897,12 +891,13 @@ async function buildVisionPayloads(images) {
       }
     }
     const url = publicUrlFor(image.filename);
-    if (/^https?:\/\//i.test(url)) payloads.push(url);
+    if (/^https?:\/\//i.test(url)) inputs.push({ url, caption });
   }
-  return payloads;
+  return inputs;
 }
 
 // POST /api/houses/:id/analyze-vision — Queue an async DeepSeek Vision analysis
+// that also pre-answers the visually verifiable inspection questions.
 router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) => {
   const lang = req.lang || 'hu';
   const startTime = Date.now();
@@ -919,7 +914,7 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
     }
 
     const images = await db.prepare(
-      'SELECT filename FROM house_images WHERE house_id = ? ORDER BY sort_order, created_at'
+      'SELECT filename, caption FROM house_images WHERE house_id = ? ORDER BY sort_order, created_at'
     ).all(house.id);
 
     if (images.length === 0) {
@@ -941,8 +936,8 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
       });
     }
 
-    const payloads = await buildVisionPayloads(images);
-    if (payloads.length === 0) {
+    const inputs = await buildVisionInputs(images);
+    if (inputs.length === 0) {
       return res.status(400).json({
         error: lang === 'en'
           ? 'No usable photos were found for the AI vision analysis.'
@@ -950,6 +945,14 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
         code: 'IMAGES_NOT_PUBLIC'
       });
     }
+
+    const payloads = inputs.map(input => input.url);
+    const catalog = getVisionQuestionCatalog(lang);
+    const prompt = buildVisionQuestionPrompt({
+      lang,
+      catalog,
+      imageCaptions: inputs.map(input => input.caption)
+    });
 
     const startedAt = new Date().toISOString();
     await db.prepare(
@@ -960,20 +963,26 @@ router.post('/houses/:id/analyze-vision', expensiveApiLimiter, async (req, res) 
       success: true,
       status: 'running',
       imageCount: payloads.length,
+      questionCount: catalog.length,
       startedAt
     });
 
-    const prompt = VISION_ANALYSIS_PROMPTS[lang] || VISION_ANALYSIS_PROMPTS.hu;
     const runAnalysis = async () => {
       const jobDb = await getDb();
       try {
-        const analysis = await analyzePropertyImages(payloads, prompt);
+        const result = await analyzePropertyImagesWithQuestions(payloads, catalog, prompt);
+        const analyzedAt = new Date().toISOString();
+        const applied = await applyVisionAnswers(jobDb, house.id, result.answers, analyzedAt);
+
         await jobDb.prepare(
-          "UPDATE houses SET ai_vision_notes = ?, ai_vision_status = 'completed', ai_vision_error = NULL, ai_vision_error_code = NULL, updated_at = ? WHERE id = ?"
-        ).run(analysis, new Date().toISOString(), house.id);
+          "UPDATE houses SET ai_vision_notes = ?, ai_vision_summary = ?, ai_vision_answer_count = ?, ai_vision_status = 'completed', ai_vision_error = NULL, ai_vision_error_code = NULL, updated_at = ? WHERE id = ?"
+        ).run(result.analysis, result.summary || null, applied, analyzedAt, house.id);
+
         logger.info('ai', 'vision_analysis_completed', {
           houseId: house.id,
           imageCount: payloads.length,
+          questionCount: catalog.length,
+          answerCount: applied,
           durationMs: Date.now() - startTime
         }, meta).catch(() => {});
       } catch (error) {
@@ -1016,7 +1025,7 @@ router.get('/houses/:id/vision-status', async (req, res) => {
   const db = await getDb();
   try {
     const house = await db.prepare(
-      'SELECT id, ai_vision_status, ai_vision_error, ai_vision_error_code, ai_vision_notes, updated_at FROM houses WHERE id = ?'
+      'SELECT id, ai_vision_status, ai_vision_error, ai_vision_error_code, ai_vision_notes, ai_vision_summary, ai_vision_answer_count, updated_at FROM houses WHERE id = ?'
     ).get(req.params.id);
     if (!house) return res.status(404).json({ error: 'House not found', code: 'HOUSE_NOT_FOUND' });
     res.json({
@@ -1024,6 +1033,8 @@ router.get('/houses/:id/vision-status', async (req, res) => {
       error: house.ai_vision_error || null,
       code: house.ai_vision_error_code || null,
       analysis: house.ai_vision_notes || null,
+      summary: house.ai_vision_summary || null,
+      answerCount: Number(house.ai_vision_answer_count) || 0,
       updatedAt: house.updated_at || null
     });
   } finally {

@@ -179,7 +179,7 @@ router.post('/:houseId/answer', async (req, res) => {
     }
 
     await db.prepare(
-      'INSERT OR REPLACE INTO answers (house_id, question_id, option_id, notes) VALUES (?, ?, ?, ?)'
+      "INSERT OR REPLACE INTO answers (house_id, question_id, option_id, notes, answer_source, ai_reason, ai_confidence, ai_analyzed_at) VALUES (?, ?, ?, ?, 'manual', NULL, NULL, NULL)"
     ).run(house.id, questionId, normalizedOptionId, notes || null);
 
     // Audit: log quiz answer
@@ -280,7 +280,7 @@ router.post('/:houseId/:groupId', async (req, res) => {
     if (!group) return res.redirect('/quiz/' + house.id);
 
     const stmt = db.prepare(
-      'INSERT OR REPLACE INTO answers (house_id, question_id, option_id, notes) VALUES (?, ?, ?, ?)'
+      "INSERT OR REPLACE INTO answers (house_id, question_id, option_id, notes, answer_source, ai_reason, ai_confidence, ai_analyzed_at) VALUES (?, ?, ?, ?, 'manual', NULL, NULL, NULL)"
     );
 
     let answerCount = 0;

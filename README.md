@@ -144,6 +144,7 @@ The app runs at `http://localhost:8080` by default (Cloud Run overrides this wit
 | `DEEPSEEK_BASE_URL` | No | OpenAI-compatible base URL (OpenRouter works too) | `https://api.deepseek.com/v1` |
 | `DEEPSEEK_VISION_MODEL` | No | Vision-capable model used for photo analysis | `deepseek-v4-flash-vision-exp` |
 | `DEEPSEEK_MAX_TOKENS` | No | Completion budget for the image report (reasoning is disabled) | `3000` |
+| `DEEPSEEK_QA_MAX_TOKENS` | No | Completion budget for the combined report and structured questionnaire pre-answers | `6000` |
 
 The app exposes `GET /healthz` for container health checks; it returns `503` until the
 D1 schema has been verified.
