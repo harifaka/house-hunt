@@ -175,7 +175,7 @@ h1, h2, h3, h4, h5, h6 {
 .text-success { color: var(--success); }
 .text-warning { color: var(--warning); }
 .text-danger  { color: var(--danger); }
-.text-white   { color: var(--white); }
+.text-white   { color: var(--on-color); }
 .text-center  { text-align: center; }
 .text-right   { text-align: right; }
 .text-left    { text-align: left; }
@@ -2830,7 +2830,7 @@ select.form-control {
 .toast {
   pointer-events: auto;
   background: var(--gray-900);
-  color: var(--on-color);
+  color: var(--white);
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius);
   font-size: var(--fs-sm);
