@@ -2,7 +2,7 @@
   var cp = typeof currentPath !== 'undefined' ? currentPath : '';
 %>
 <div class="sidebar-overlay" id="sidebar-overlay"></div>
-<aside class="sidebar" id="sidebar">
+<aside class="sidebar<%= !cookieConsent ? ' sidebar--cookie-open' : '' %>" id="sidebar">
   <nav class="nav">
     <a href="/" class="nav__link<%= cp === '/' ? ' is-active' : '' %>">
       <span class="nav__link-icon">🏠</span> <%= t.home %>

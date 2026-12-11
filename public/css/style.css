@@ -323,6 +323,12 @@ h1, h2, h3, h4, h5, h6 {
   transform: translateX(0);
 }
 
+@media (max-width: 1023px) {
+  .sidebar--cookie-open {
+    padding-bottom: 15rem;
+  }
+}
+
 .sidebar-overlay {
   position: fixed;
   inset: 0;
@@ -1502,6 +1508,12 @@ select.form-control {
   color: var(--on-color);
   border-radius: var(--radius-lg);
   margin-bottom: var(--sp-6);
+}
+
+.results-hero h1,
+.results-hero h2,
+.results-hero h3 {
+  color: var(--on-color);
 }
 
 .results-hero__score {
