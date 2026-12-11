@@ -1,4 +1,3 @@
-successfully downloaded text file (SHA: dea919c72ff7aff917d5728930b78577c45e354f)
 const request = require('supertest');
 const { installD1Emulator } = require('./helpers/d1-emulator');
 
