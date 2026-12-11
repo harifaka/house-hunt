@@ -9,144 +9,6 @@
   <%- include('partials/sidebar') %>
   <main class="main-content">
 
-    <!-- Breadcrumb -->
-    <div class="mb-4">
-      <a href="/houses" class="btn btn-ghost btn-sm">← <%= t.back_to_houses %></a>
-    </div>
-
-    <!-- House Info Header -->
-    <div class="card mb-6 animate-fade-in">
-      <div class="card__header d-flex justify-between items-center flex-wrap gap-3">
-        <div>
-          <h1 class="card__title mb-1"><%= house.name %></h1>
-          <% if (house.source === 'scraped') { %>
-            <span class="badge badge--info text-xs"><%= lang === 'en' ? 'Scraped' : 'Begyűjtve' %></span>
-          <% } %>
-          <% if (house.address) { %>
-            <p class="text-muted text-sm">📍 <%= house.address %></p>
-          <% } %>
-        </div>
-        <div class="d-flex gap-2 flex-wrap">
-          <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('edit-house-modal').classList.add('is-active')">
-            ✏️ <%= t.edit %>
-          </button>
-          <form method="POST" action="/houses/<%= house.id %>/delete" style="display:inline;"
-                onsubmit="return confirm('<%= t.confirm_delete %>')">
-            <button type="submit" class="btn btn-sm btn-danger">🗑️ <%= t.delete %></button>
-          </form>
-        </div>
-      </div>
-      <div class="card__body">
-        <div class="d-flex flex-wrap gap-4">
-          <% if (house.asking_price) { %>
-            <div>
-              <span class="text-xs text-muted uppercase"><%= t.asking_price_label %></span>
-              <p class="font-bold text-lg"><%= Number(house.asking_price).toLocaleString() %> Ft</p>
-            </div>
-          <% } %>
-          <div>
-            <span class="text-xs text-muted uppercase"><%= t.created %></span>
-            <p class="font-medium"><%= new Date(house.created_at).toLocaleDateString() %></p>
-          </div>
-          <div>
-            <span class="text-xs text-muted uppercase"><%= t.progress %></span>
-            <p class="font-medium"><%= house.answeredCount %> / <%= house.totalQuestions %> (<%= house.progress %>%)</p>
-          </div>
-        </div>
-        <% if (house.notes) { %>
-          <div class="mt-4">
-            <span class="text-xs text-muted uppercase"><%= t.notes %></span>
-            <p class="mt-1"><%= house.notes %></p>
-          </div>
-        <% } %>
-        <% if (house.description) { %>
-          <div class="mt-4">
-            <span class="text-xs text-muted uppercase"><%= lang === 'en' ? 'Description' : 'Leírás' %></span>
-            <p class="mt-1" style="white-space:pre-wrap;"><%= house.description %></p>
-          </div>
-        <% } %>
-      </div>
-    </div>
-
-    <!-- House Images Gallery -->
-    <div class="card mb-6 animate-fade-in">
-      <div class="card__header d-flex justify-between items-center flex-wrap gap-2">
-        <div class="d-flex items-center gap-2">
-          <h3 class="card__title mb-0">📸 <%= lang === 'en' ? 'Photos' : 'Fotók' %></h3>
-          <span class="live-badge" id="live-badge"><%= lang === 'en' ? 'LIVE' : 'ÉLŐ' %></span>
-        </div>
-        <button class="btn btn-sm btn-accent" onclick="document.getElementById('upload-image-modal').classList.add('is-active')">
-          ➕ <%= lang === 'en' ? 'Add Photo' : 'Fotó hozzáadása' %>
-        </button>
-      </div>
-      <div class="card__body">
-        <% if (images && images.length > 0) { %>
-          <div class="image-gallery">
-            <% images.forEach(function(img) { %>
-              <div class="image-gallery__item">
-                <img src="<%= imageSrc(img.thumb_filename || img.filename) %>"
-                     data-full="<%= imageSrc(img.filename) %>"
-                     alt="<%= img.caption || house.name %>"
-                     class="image-gallery__img"
-                     data-lightbox="house-gallery"
-                     data-caption="<%= img.caption || '' %>"
-                     title="<%= lang === 'en' ? 'Click to view full size' : 'Kattintson a nagyításhoz' %>">
-                <% if (img.caption) { %>
-                  <div class="image-gallery__caption"><%= img.caption %></div>
-                <% } %>
-                <div class="image-gallery__actions">
-                  <button type="button" class="btn btn-sm btn-secondary image-gallery__action"
-                          data-image-id="<%= img.id %>" data-caption="<%= img.caption || '' %>"
-                          onclick="editImageCaption(this)"
-                          title="<%= lang === 'en' ? 'Edit caption' : 'Felirat szerkesztése' %>">✏️</button>
-                  <form method="POST" action="/houses/<%= house.id %>/delete-image/<%= img.id %>" class="image-gallery__action"
-                        onsubmit="return confirm('<%= lang === 'en' ? 'Delete this photo?' : 'Törli ezt a fotót?' %>')">
-                    <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
-                  </form>
-                </div>
-              </div>
-            <% }); %>
-          </div>
-        <% } else { %>
-          <p class="text-muted text-sm"><%= lang === 'en' ? 'No photos yet. Add photos to document this property.' : 'Még nincsenek fotók. Adjon hozzá fotókat az ingatlan dokumentálásához.' %></p>
-        <% } %>
-      </div>
-    </div>
-
-    <!-- AI Vision Analysis (DeepSeek) -->
-    <div class="card mb-6 animate-fade-in" id="ai-vision-section">
-      <div class="card__header d-flex justify-between items-center flex-wrap gap-2">
-        <div class="d-flex items-center gap-2">
-          <h3 class="card__title mb-0">🤖 <%= lang === 'en' ? 'AI Vision Analysis' : 'AI képelemzés' %></h3>
-          <span class="badge badge--info text-xs">DeepSeek</span>
-        </div>
-        <button type="button" class="btn btn-sm btn-accent" id="ai-vision-btn">
-          🤖 <%= lang === 'en' ? 'Analyze Images with DeepSeek' : 'Képek elemzése DeepSeekkel' %>
-        </button>
-      </div>
-      <div class="card__body">
-        <p class="text-muted text-sm mb-3">
-          <%= lang === 'en'
-            ? 'Runs only when you click the button, so no API cost is incurred on page views. The analysis is saved with this house.'
-            : 'Csak gombnyomásra fut le, így az oldalmegnyitások nem generálnak API-költséget. Az elemzés a házhoz mentődik.' %>
-        </p>
-
-        <div class="ai-vision-loading" id="ai-vision-loading" style="display:none;">
-          <div class="spinner"></div>
-          <span class="text-sm text-muted"><%= lang === 'en' ? 'Analyzing photos with DeepSeek — this can take up to a minute…' : 'Fotók elemzése a DeepSeekkel — ez akár egy percig is eltarthat…' %></span>
-        </div>
-
-        <p class="text-muted text-sm" id="ai-vision-empty"<% if (house.ai_vision_notes) { %> style="display:none;"<% } %>>
-          <%= lang === 'en' ? 'No AI vision analysis yet.' : 'Még nincs AI képelemzés.' %>
-        </p>
-
-        <div class="ai-vision-result" id="ai-vision-result"<% if (!house.ai_vision_notes) { %> style="display:none;"<% } %>>
-          <div class="ai-vision-result__content" id="ai-vision-content"><%= house.ai_vision_notes || '' %></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Score Overview -->
     <%
       var scoreLevel = 'low';
       if (house.overallScore >= 75) scoreLevel = 'great';
@@ -159,168 +21,314 @@
       else if (house.overallScore >= 50) { recLabel = t.needs_attention; recClass = 'alert-warning'; }
     %>
 
-    <% if (house.answeredCount > 0) { %>
-      <div class="results-hero mb-6 animate-slide-up">
-        <div class="results-hero__score"><%= house.overallScore %>%</div>
-        <div class="results-hero__label"><%= t.overall_score %></div>
-      </div>
-
-      <% if (house.progress > 0) { %>
-        <div class="alert <%= recClass %> mb-6">
-          <div class="alert__title"><%= t.recommendation %></div>
-          <p><%= recLabel %></p>
+    <!-- House workspace header -->
+    <section class="house-workspace">
+      <div class="house-workspace__head">
+        <div class="house-workspace__identity">
+          <a href="/houses" class="house-back-link">← <%= t.back_to_houses %></a>
+          <span class="pf-eyebrow"><%= lang === 'en' ? 'House inspection' : 'Ingatlan szemle' %></span>
+          <h1 class="house-workspace__title"><%= house.name %></h1>
+          <% if (house.address) { %>
+            <p class="house-workspace__address">📍 <%= house.address %></p>
+          <% } %>
+          <div class="house-workspace__badges">
+            <% if (house.source === 'scraped') { %>
+              <span class="badge badge--info"><%= lang === 'en' ? 'Scraped' : 'Begyűjtve' %></span>
+            <% } %>
+            <span class="badge badge--<%= scoreLevel === 'great' || scoreLevel === 'good' ? 'success' : scoreLevel === 'medium' ? 'warning' : 'danger' %>">
+              <%= house.overallScore %>% <%= lang === 'en' ? 'score' : 'pontszám' %>
+            </span>
+            <span class="badge"><%= house.answeredCount %> / <%= house.totalQuestions %></span>
+          </div>
         </div>
-      <% } %>
-    <% } %>
-
-    <!-- Action Buttons -->
-    <div class="d-flex flex-wrap gap-3 mb-6">
-      <% if (house.progress < 100) { %>
-        <a href="/quiz/<%= house.id %>" class="btn btn-accent btn-lg">
-          <%= house.answeredCount > 0 ? '▶️ ' + t.continue_quiz : '🔍 ' + t.start_quiz %>
-        </a>
-      <% } else { %>
-        <a href="/quiz/<%= house.id %>" class="btn btn-success btn-lg">✅ <%= t.view_results %></a>
-      <% } %>
-      <a href="/ai?house=<%= house.id %>" class="btn btn-outline">🤖 <%= lang === 'en' ? 'AI Analysis' : 'AI elemzés' %></a>
-    </div>
-
-    <!-- AI Reports (if any) -->
-    <div class="card mb-6 animate-slide-up" id="ai-reports-section" style="display:none;">
-      <div class="card__header d-flex justify-between items-center">
-        <h3 class="card__title"><%= lang === 'en' ? 'AI Reports' : 'AI jelentések' %></h3>
-        <a href="/ai?house=<%= house.id %>" class="btn btn-sm btn-outline">+ <%= lang === 'en' ? 'New Analysis' : 'Új elemzés' %></a>
+        <div class="house-workspace__actions">
+          <button class="btn btn-sm btn-outline-primary" onclick="document.getElementById('edit-house-modal').classList.add('is-active')">
+            ✏️ <%= t.edit %>
+          </button>
+          <form method="POST" action="/houses/<%= house.id %>/delete" style="display:inline;"
+                onsubmit="return confirm('<%= t.confirm_delete %>')">
+            <button type="submit" class="btn btn-sm btn-danger">🗑️ <%= t.delete %></button>
+          </form>
+        </div>
       </div>
-      <div class="card__body" id="ai-reports-list"></div>
-    </div>
-    <script>
-    (function() {
-      fetch('/api/ai/reports/<%= house.id %>')
-        .then(function(r) { return r.json(); })
-        .then(function(reports) {
-          if (!reports.length) return;
-          document.getElementById('ai-reports-section').style.display = 'block';
-          var html = '';
-          reports.forEach(function(r) {
-            var badge = r.status === 'completed'
-              ? '<span class="badge badge--success">✅</span>'
-              : r.status === 'generating'
-                ? '<span class="badge badge--warning">⏳</span>'
-                : '<span class="badge badge--danger">❌</span>';
-            html += '<div class="d-flex justify-between items-center mb-2" style="padding:var(--sp-2);background:var(--gray-50);border-radius:var(--radius-sm);">' +
-              '<div class="d-flex items-center gap-2">' + badge + ' <span class="text-xs text-muted">' + r.created_at + '</span></div>' +
-              (r.status === 'completed' ? '<a href="/ai?house=<%= house.id %>" class="btn btn-sm btn-ghost text-xs"><%= lang === "en" ? "View" : "Megtekintés" %></a>' : '') +
-            '</div>';
-          });
-          document.getElementById('ai-reports-list').innerHTML = html;
-        });
-    })();
-    </script>
 
-    <!-- Inspection Progress by Category -->
-    <div class="card mb-6 animate-slide-up">
-      <div class="card__header">
-        <h3 class="card__title"><%= t.inspection_progress %></h3>
+      <div class="house-summary-grid">
+        <div class="house-summary-card">
+          <span class="house-summary-card__label"><%= t.asking_price_label %></span>
+          <strong class="house-summary-card__value"><%= house.asking_price ? Number(house.asking_price).toLocaleString() + ' Ft' : '—' %></strong>
+        </div>
+        <div class="house-summary-card">
+          <span class="house-summary-card__label"><%= t.created %></span>
+          <strong class="house-summary-card__value"><%= new Date(house.created_at).toLocaleDateString() %></strong>
+        </div>
+        <div class="house-summary-card">
+          <span class="house-summary-card__label"><%= t.progress %></span>
+          <strong class="house-summary-card__value"><%= house.answeredCount %> / <%= house.totalQuestions %> <span class="text-muted text-xs">(<%= house.progress %>%)</span></strong>
+        </div>
+        <div class="house-summary-card house-summary-card--score">
+          <span class="house-summary-card__label"><%= t.overall_score %></span>
+          <strong class="house-summary-card__value"><%= house.overallScore %>%</strong>
+        </div>
       </div>
-      <div class="card__body">
-        <% groups.forEach(function(group) { %>
-          <%
-            var gs = house.groupScores[group.id] || { answered: 0, total: group.questionCount, score: 0 };
-            var gProgress = gs.total > 0 ? Math.round((gs.answered / gs.total) * 100) : 0;
-            var gScoreLevel = 'low';
-            if (gs.score >= 75) gScoreLevel = 'great';
-            else if (gs.score >= 50) gScoreLevel = 'good';
-            else if (gs.score >= 25) gScoreLevel = 'medium';
-          %>
-          <div class="results-group">
-            <div class="results-group__header">
-              <span class="results-group__name"><%= group.name %></span>
-              <span class="d-flex items-center gap-2">
-                <span class="text-xs text-muted"><%= gs.answered %>/<%= gs.total %></span>
-                <% if (gs.answered > 0) { %>
-                  <span class="score-badge score-badge--sm" data-score-level="<%= gScoreLevel %>"><%= gs.score %>%</span>
-                <% } %>
-              </span>
-            </div>
-            <div class="score-bar score-bar--sm">
-              <div class="score-bar__fill" data-score-level="<%= gScoreLevel %>" style="width: <%= gProgress %>%"></div>
+    </section>
+
+    <div class="house-detail-layout">
+      <div class="house-detail-main">
+        <!-- Overview with nested note cards -->
+        <section class="card house-panel">
+          <div class="card__header">
+            <h3 class="card__title">🏠 <%= lang === 'en' ? 'Property overview' : 'Ingatlan áttekintés' %></h3>
+          </div>
+          <div class="card__body">
+            <div class="house-note-grid">
+              <div class="house-note-card">
+                <span class="house-note-card__label"><%= t.notes %></span>
+                <p><%= house.notes || (lang === 'en' ? 'No notes yet.' : 'Még nincs megjegyzés.') %></p>
+              </div>
+              <div class="house-note-card house-note-card--wide">
+                <span class="house-note-card__label"><%= lang === 'en' ? 'Description' : 'Leírás' %></span>
+                <p style="white-space:pre-wrap;"><%= house.description || (lang === 'en' ? 'No description yet.' : 'Még nincs leírás.') %></p>
+              </div>
             </div>
           </div>
-        <% }); %>
-      </div>
-    </div>
+        </section>
 
-    <% if (house.answeredCount > 0) { %>
-      <!-- Category Scores -->
-      <div class="card mb-6 animate-slide-up">
-        <div class="card__header">
-          <h3 class="card__title"><%= t.category_scores %></h3>
-        </div>
-        <div class="card__body">
-          <div class="grid grid-2">
+        <!-- House Images Gallery -->
+        <section class="card house-panel">
+          <div class="card__header d-flex justify-between items-center flex-wrap gap-2">
+            <div class="d-flex items-center gap-2">
+              <h3 class="card__title mb-0">📸 <%= lang === 'en' ? 'Photos' : 'Fotók' %></h3>
+              <span class="live-badge" id="live-badge"><%= lang === 'en' ? 'LIVE' : 'ÉLŐ' %></span>
+            </div>
+            <button class="btn btn-sm btn-accent" onclick="document.getElementById('upload-image-modal').classList.add('is-active')">
+              ➕ <%= lang === 'en' ? 'Add Photo' : 'Fotó hozzáadása' %>
+            </button>
+          </div>
+          <div class="card__body">
+            <% if (images && images.length > 0) { %>
+              <div class="image-gallery">
+                <% images.forEach(function(img) { %>
+                  <div class="image-gallery__item">
+                    <img src="<%= imageSrc(img.thumb_filename || img.filename) %>"
+                         data-full="<%= imageSrc(img.filename) %>"
+                         alt="<%= img.caption || house.name %>"
+                         class="image-gallery__img"
+                         data-lightbox="house-gallery"
+                         data-caption="<%= img.caption || '' %>"
+                         title="<%= lang === 'en' ? 'Click to view full size' : 'Kattintson a nagyításhoz' %>">
+                    <% if (img.caption) { %>
+                      <div class="image-gallery__caption"><%= img.caption %></div>
+                    <% } %>
+                    <div class="image-gallery__actions">
+                      <button type="button" class="btn btn-sm btn-secondary image-gallery__action"
+                              data-image-id="<%= img.id %>" data-caption="<%= img.caption || '' %>"
+                              onclick="editImageCaption(this)"
+                              title="<%= lang === 'en' ? 'Edit caption' : 'Felirat szerkesztése' %>">✏️</button>
+                      <form method="POST" action="/houses/<%= house.id %>/delete-image/<%= img.id %>" class="image-gallery__action"
+                            onsubmit="return confirm('<%= lang === 'en' ? 'Delete this photo?' : 'Törli ezt a fotót?' %>')">
+                        <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
+                      </form>
+                    </div>
+                  </div>
+                <% }); %>
+              </div>
+            <% } else { %>
+              <p class="text-muted text-sm"><%= lang === 'en' ? 'No photos yet. Add photos to document this property.' : 'Még nincsenek fotók. Adjon hozzá fotókat az ingatlan dokumentálásához.' %></p>
+            <% } %>
+          </div>
+        </section>
+
+        <!-- AI Vision Analysis -->
+        <section class="card house-panel" id="ai-vision-section">
+          <div class="card__header d-flex justify-between items-center flex-wrap gap-2">
+            <div class="d-flex items-center gap-2">
+              <h3 class="card__title mb-0">🤖 <%= lang === 'en' ? 'AI Vision Analysis' : 'AI képelemzés' %></h3>
+              <span class="badge badge--info text-xs">DeepSeek</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-accent" id="ai-vision-btn">
+              🤖 <%= lang === 'en' ? 'Analyze Images with DeepSeek' : 'Képek elemzése DeepSeekkel' %>
+            </button>
+          </div>
+          <div class="card__body">
+            <p class="text-muted text-sm mb-3">
+              <%= lang === 'en'
+                ? 'Runs only when you click the button, so no API cost is incurred on page views. The analysis is saved with this house.'
+                : 'Csak gombnyomásra fut le, így az oldalmegnyitások nem generálnak API-költséget. Az elemzés a házhoz mentődik.' %>
+            </p>
+            <div class="ai-vision-loading" id="ai-vision-loading" style="display:none;">
+              <div class="spinner"></div>
+              <span class="text-sm text-muted"><%= lang === 'en' ? 'Analyzing photos with DeepSeek — this can take up to a minute…' : 'Fotók elemzése a DeepSeekkel — ez akár egy percig is eltarthat…' %></span>
+            </div>
+            <p class="text-muted text-sm" id="ai-vision-empty"<% if (house.ai_vision_notes) { %> style="display:none;"<% } %>>
+              <%= lang === 'en' ? 'No AI vision analysis yet.' : 'Még nincs AI képelemzés.' %>
+            </p>
+            <div class="ai-vision-result" id="ai-vision-result"<% if (!house.ai_vision_notes) { %> style="display:none;"<% } %>>
+              <div class="ai-vision-result__content" id="ai-vision-content"><%= house.ai_vision_notes || '' %></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Inspection Progress by Category -->
+        <section class="card house-panel">
+          <div class="card__header">
+            <h3 class="card__title"><%= t.inspection_progress %></h3>
+          </div>
+          <div class="card__body">
             <% groups.forEach(function(group) { %>
               <%
-                var gs = house.groupScores[group.id] || { score: 0, answered: 0, total: group.questionCount, weight: group.weight };
+                var gs = house.groupScores[group.id] || { answered: 0, total: group.questionCount, score: 0 };
+                var gProgress = gs.total > 0 ? Math.round((gs.answered / gs.total) * 100) : 0;
                 var gScoreLevel = 'low';
                 if (gs.score >= 75) gScoreLevel = 'great';
                 else if (gs.score >= 50) gScoreLevel = 'good';
                 else if (gs.score >= 25) gScoreLevel = 'medium';
-
-                var condLabel = t.poor;
-                if (gs.score >= 75) condLabel = t.excellent;
-                else if (gs.score >= 50) condLabel = t.good;
-                else if (gs.score >= 25) condLabel = t.fair;
               %>
-              <% if (gs.answered > 0) { %>
-                <div class="card card--stat">
-                  <div class="card__body text-center">
-                    <div class="card__stat-value" style="color: var(--<%= gScoreLevel === 'great' ? 'success' : gScoreLevel === 'good' ? 'success' : gScoreLevel === 'medium' ? 'warning' : 'danger' %>)">
-                      <%= gs.score %>%
-                    </div>
-                    <div class="card__stat-label"><%= group.name %></div>
-                    <span class="badge badge--<%= gScoreLevel === 'great' ? 'success' : gScoreLevel === 'good' ? 'success' : gScoreLevel === 'medium' ? 'warning' : 'danger' %> mt-2">
-                      <%= condLabel %>
-                    </span>
-                  </div>
+              <div class="results-group">
+                <div class="results-group__header">
+                  <span class="results-group__name"><%= group.name %></span>
+                  <span class="d-flex items-center gap-2">
+                    <span class="text-xs text-muted"><%= gs.answered %>/<%= gs.total %></span>
+                    <% if (gs.answered > 0) { %>
+                      <span class="score-badge score-badge--sm" data-score-level="<%= gScoreLevel %>"><%= gs.score %>%</span>
+                    <% } %>
+                  </span>
                 </div>
-              <% } %>
+                <div class="score-bar score-bar--sm">
+                  <div class="score-bar__fill" data-score-level="<%= gScoreLevel %>" style="width: <%= gProgress %>%"></div>
+                </div>
+              </div>
             <% }); %>
           </div>
-        </div>
+        </section>
+
+        <% if (house.answeredCount > 0) { %>
+          <!-- Category Scores -->
+          <section class="card house-panel">
+            <div class="card__header">
+              <h3 class="card__title"><%= t.category_scores %></h3>
+            </div>
+            <div class="card__body">
+              <div class="grid grid-2">
+                <% groups.forEach(function(group) { %>
+                  <%
+                    var gs = house.groupScores[group.id] || { score: 0, answered: 0, total: group.questionCount, weight: group.weight };
+                    var gScoreLevel = 'low';
+                    if (gs.score >= 75) gScoreLevel = 'great';
+                    else if (gs.score >= 50) gScoreLevel = 'good';
+                    else if (gs.score >= 25) gScoreLevel = 'medium';
+                    var condLabel = t.poor;
+                    if (gs.score >= 75) condLabel = t.excellent;
+                    else if (gs.score >= 50) condLabel = t.good;
+                    else if (gs.score >= 25) condLabel = t.fair;
+                  %>
+                  <% if (gs.answered > 0) { %>
+                    <div class="card card--stat house-nested-card">
+                      <div class="card__body text-center">
+                        <div class="card__stat-value" style="color: var(--<%= gScoreLevel === 'great' ? 'success' : gScoreLevel === 'good' ? 'success' : gScoreLevel === 'medium' ? 'warning' : 'danger' %>)">
+                          <%= gs.score %>%
+                        </div>
+                        <div class="card__stat-label"><%= group.name %></div>
+                        <span class="badge badge--<%= gScoreLevel === 'great' ? 'success' : gScoreLevel === 'good' ? 'success' : gScoreLevel === 'medium' ? 'warning' : 'danger' %> mt-2">
+                          <%= condLabel %>
+                        </span>
+                      </div>
+                    </div>
+                  <% } %>
+                <% }); %>
+              </div>
+            </div>
+          </section>
+
+          <!-- Export Options -->
+          <section class="card house-panel">
+            <div class="card__header">
+              <h3 class="card__title"><%= lang === 'en' ? 'Export' : 'Exportálás' %></h3>
+            </div>
+            <div class="card__body">
+              <div class="export-options">
+                <a href="/api/export/<%= house.id %>/pdf" class="export-option">
+                  <div class="export-option__icon">📄</div>
+                  <div class="export-option__info">
+                    <div class="export-option__title">PDF</div>
+                    <div class="export-option__desc"><%= lang === 'en' ? 'Download full inspection report' : 'Teljes szemle jelentés letöltése' %></div>
+                  </div>
+                </a>
+                <a href="/api/export/<%= house.id %>/json" class="export-option">
+                  <div class="export-option__icon">📋</div>
+                  <div class="export-option__info">
+                    <div class="export-option__title">JSON</div>
+                    <div class="export-option__desc"><%= lang === 'en' ? 'Export raw data' : 'Nyers adatok exportálása' %></div>
+                  </div>
+                </a>
+                <a href="/api/export/<%= house.id %>/csv" class="export-option">
+                  <div class="export-option__icon">📊</div>
+                  <div class="export-option__info">
+                    <div class="export-option__title">CSV</div>
+                    <div class="export-option__desc"><%= lang === 'en' ? 'Export for spreadsheet' : 'Export táblázatkezelőhöz' %></div>
+                  </div>
+                </a>
+              </div>
+            </div>
+          </section>
+        <% } %>
       </div>
 
-      <!-- Export Options -->
-      <div class="card mb-6 animate-slide-up">
-        <div class="card__header">
-          <h3 class="card__title"><%= lang === 'en' ? 'Export' : 'Exportálás' %></h3>
-        </div>
-        <div class="card__body">
-          <div class="export-options">
-            <a href="/api/export/<%= house.id %>/pdf" class="export-option">
-              <div class="export-option__icon">📄</div>
-              <div class="export-option__info">
-                <div class="export-option__title">PDF</div>
-                <div class="export-option__desc"><%= lang === 'en' ? 'Download full inspection report' : 'Teljes szemle jelentés letöltése' %></div>
-              </div>
-            </a>
-            <a href="/api/export/<%= house.id %>/json" class="export-option">
-              <div class="export-option__icon">📋</div>
-              <div class="export-option__info">
-                <div class="export-option__title">JSON</div>
-                <div class="export-option__desc"><%= lang === 'en' ? 'Export raw data' : 'Nyers adatok exportálása' %></div>
-              </div>
-            </a>
-            <a href="/api/export/<%= house.id %>/csv" class="export-option">
-              <div class="export-option__icon">📊</div>
-              <div class="export-option__info">
-                <div class="export-option__title">CSV</div>
-                <div class="export-option__desc"><%= lang === 'en' ? 'Export for spreadsheet' : 'Export táblázatkezelőhöz' %></div>
-              </div>
-            </a>
+      <aside class="house-detail-side">
+        <!-- Score + actions -->
+        <section class="card house-score-panel">
+          <div class="house-score-circle" data-score-level="<%= scoreLevel %>"><%= house.overallScore %>%</div>
+          <p class="house-score-panel__label"><%= t.overall_score %></p>
+          <% if (house.answeredCount > 0) { %>
+            <div class="alert <%= recClass %> mb-4">
+              <div class="alert__title"><%= t.recommendation %></div>
+              <p><%= recLabel %></p>
+            </div>
+          <% } %>
+          <div class="house-side-actions">
+            <% if (house.progress < 100) { %>
+              <a href="/quiz/<%= house.id %>" class="btn btn-accent">
+                <%= house.answeredCount > 0 ? '▶️ ' + t.continue_quiz : '🔍 ' + t.start_quiz %>
+              </a>
+            <% } else { %>
+              <a href="/quiz/<%= house.id %>" class="btn btn-success">✅ <%= t.view_results %></a>
+            <% } %>
+            <a href="/ai?house=<%= house.id %>" class="btn btn-outline">🤖 <%= lang === 'en' ? 'AI Analysis' : 'AI elemzés' %></a>
           </div>
-        </div>
-      </div>
-    <% } %>
+        </section>
+
+        <!-- AI Reports -->
+        <section class="card house-panel" id="ai-reports-section" style="display:none;">
+          <div class="card__header d-flex justify-between items-center">
+            <h3 class="card__title"><%= lang === 'en' ? 'AI Reports' : 'AI jelentések' %></h3>
+            <a href="/ai?house=<%= house.id %>" class="btn btn-sm btn-outline">+ <%= lang === 'en' ? 'New Analysis' : 'Új elemzés' %></a>
+          </div>
+          <div class="card__body" id="ai-reports-list"></div>
+        </section>
+        <script>
+        (function() {
+          fetch('/api/ai/reports/<%= house.id %>')
+            .then(function(r) { return r.json(); })
+            .then(function(reports) {
+              if (!reports.length) return;
+              document.getElementById('ai-reports-section').style.display = 'block';
+              var html = '';
+              reports.forEach(function(r) {
+                var badge = r.status === 'completed'
+                  ? '<span class="badge badge--success">✅</span>'
+                  : r.status === 'generating'
+                    ? '<span class="badge badge--warning">⏳</span>'
+                    : '<span class="badge badge--danger">❌</span>';
+                html += '<div class="d-flex justify-between items-center mb-2" style="padding:var(--sp-2);background:var(--gray-50);border-radius:var(--radius-sm);">' +
+                  '<div class="d-flex items-center gap-2">' + badge + ' <span class="text-xs text-muted">' + r.created_at + '</span></div>' +
+                  (r.status === 'completed' ? '<a href="/ai?house=<%= house.id %>" class="btn btn-sm btn-ghost text-xs"><%= lang === "en" ? "View" : "Megtekintés" %></a>' : '') +
+                '</div>';
+              });
+              document.getElementById('ai-reports-list').innerHTML = html;
+            });
+        })();
+        </script>
+      </aside>
+    </div>
 
     <!-- Upload Image Modal -->
     <div class="modal-overlay" id="upload-image-modal">
