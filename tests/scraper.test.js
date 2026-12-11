@@ -166,5 +166,24 @@ describe('Scraper Utilities', () => {
       expect(property.imageUrls).not.toContain('https://ingatlan.com/images/small.jpg');
       expect(property.imageUrls.join(' ')).not.toMatch(/logo|1x1/i);
     });
+    test('prioritizes the ingatlan.com gallery CDN and ignores UI icons', () => {
+      const gallery = [
+        'https://ip.ingatlancdn.com/resize/office/800x800/hash1/base64one==?source=gallery',
+        'https://ip.ingatlancdn.com/resize/office/1920x1080/hash2/base64two==?source=gallery'
+      ];
+      const html = `<html><head><base href="https://ingatlan.com/">
+        <div data-details-page--gallery-elements-value='${JSON.stringify(gallery.map((url) => ({ url, type: 'image' })))}'></div>
+      </head><body>
+        <img src="https://assets.ingatlancdn.com/icons/line/general/menu-01.svg" width="24" height="24">
+        <img src="https://assets.ingatlancdn.com/searcher-web/images/favicons/favicon-32x32.png" width="32" height="32">
+        <img src="https://assets.ingatlancdn.com/searcher-web/build/images/facebook-icon.png" class="social-icon">
+        <img src="https://ot.ingatlancdn.com/logo/referensnagy/r_97669_0.jpg" class="avatar">
+        <img src="https://d3dogjcsys7uwa.cloudfront.net/wp-content/uploads/news.jpg" class="news-card-image">
+      </body></html>`;
+
+      const property = extractProperty(html, 'https://ingatlan.com/35383142');
+      expect(property.imageUrls).toEqual(gallery);
+      expect(property.imageUrls.join(' ')).not.toMatch(/assets\.ingatlancdn|ot\.ingatlancdn|cloudfront|favicon|facebook/i);
+    });
   });
 });

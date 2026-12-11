@@ -274,21 +274,142 @@ const IMAGE_EXTENSION = /\.(?:jpe?g|png|webp|avif|gif|bmp)(?:[?#]|$)/i;
 const IMAGE_URL_IN_TEXT = /(?:https?:)?\/\/[^\s"'<>()\\]+?\.(?:jpe?g|png|webp|avif|gif|bmp)(?:\?[^\s"'<>()\\]*)?/gi;
 const IMAGE_URL_IN_QUOTES = /["']((?:https?:)?\/\/[^"']+?\.(?:jpe?g|png|webp|avif|gif|bmp)(?:\?[^"']*)?)["']/gi;
 const RELATIVE_IMAGE_IN_QUOTES = /["']([^"']+?\.(?:jpe?g|png|webp|avif|gif|bmp)(?:\?[^"']*)?)["']/gi;
-const TRACKING_IMAGE = /(?:logo|icon|sprite|pixel|spacer|placeholder|avatar|banner|advert|tracking|analytics|doubleclick|facebook|favicon|transparent|blank|1x1|2x2|spinner)/i;
+const TRACKING_IMAGE = /(?:logo|icon|sprite|pixel|spacer|placeholder|avatar|banner|advert|tracking|analytics|doubleclick|facebook|favicon|transparent|blank|1x1|2x2|spinner|news-card|wp-content|animation|share|social)/i;
+const DECORATIVE_CONTEXT = /(?:logo|icon|avatar|social|share|sprite|badge|banner|news-card|wp-content|favicon|animation|menu|breadcrumb|nav|header|footer)/i;
 const KNOWN_IMAGE_HOST = /(^|\.)(?:img|images|cdn|static|media|photo|photos|cloudfront|akamai|imgix|unsplash)\.[a-z0-9.-]+$/i;
+const INGATLAN_PAGE_HOST = /(^|\.)ingatlan\.com$/i;
+const INGATLAN_GALLERY_HOST = /^(?:ip|img|images)\.ingatlancdn\.com$/i;
 const IMAGE_ATTRIBUTES = [
   'src', 'data-src', 'data-original', 'data-lazy', 'data-lazy-src',
   'data-url', 'data-image', 'data-flickity-lazyload', 'data-cropped',
   'data-zoom', 'data-full', 'data-large', 'data-highres'
 ];
 
+function isIngatlanPage(url) {
+  if (!url) return false;
+  try {
+    return INGATLAN_PAGE_HOST.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isBlockedImageHost(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  if (host === 'assets.ingatlancdn.com' || host === 'ot.ingatlancdn.com') return true;
+  return ['facebook.com', 'twitter.com', 'x.com', 'instagram.com', 'youtube.com',
+    'linkedin.com', 'pinterest.com', 'google.com', 'gstatic.com',
+    'adverticum.net', 'doubleclick.net', 'money.hu'].some(domain => host === domain || host.endsWith(`.${domain}`))
+    || host.endsWith('.cloudfront.net');
+}
+
+function isIngatlanGalleryUrl(value) {
+  try {
+    const url = new URL(value);
+    return INGATLAN_GALLERY_HOST.test(url.hostname)
+      && !DECORATIVE_CONTEXT.test(url.pathname);
+  } catch {
+    return false;
+  }
+}
+
+function isDecorativeElement($, element) {
+  const node = $(element);
+  const width = Number(node.attr('width'));
+  const height = Number(node.attr('height'));
+  if ((Number.isFinite(width) && width > 0 && width < 100)
+    || (Number.isFinite(height) && height > 0 && height < 100)) return true;
+  const context = [
+    node.attr('class'), node.attr('id'), node.attr('alt'),
+    node.parent().attr('class'),
+    node.parents().slice(0, 3).map((_, parent) => $(parent).attr('class')).get().join(' ')
+  ].filter(Boolean).join(' ');
+  return DECORATIVE_CONTEXT.test(context);
+}
+
+function collectIngatlanGalleryImages($, baseUrl) {
+  const urls = [];
+  const add = (value) => {
+    const normalized = normalizeUrl(value, baseUrl);
+    if (normalized && isIngatlanGalleryUrl(normalized) && !urls.includes(normalized)) {
+      urls.push(normalized);
+    }
+  };
+  const visit = (value) => {
+    if (Array.isArray(value)) return value.forEach(visit);
+    if (typeof value === 'string') {
+      add(value);
+      return;
+    }
+    if (!value || typeof value !== 'object') return;
+    for (const [key, item] of Object.entries(value)) {
+      if (typeof item === 'string' && /^(url|src|image|images|imageurl|href|sourceurl|original(?:url)?|full(?:url)?|large(?:url)?|highresolution(?:url)?|thumbnail(?:url)?)$/i.test(key)) {
+        add(item);
+      } else if (item && typeof item === 'object') {
+        visit(item);
+      }
+    }
+  };
+
+  $('[data-details-page--gallery-elements-value], [data-gallery-elements-value], [data-gallery], [data-photos], [data-images]').each(function () {
+    for (const attribute of ['data-details-page--gallery-elements-value', 'data-gallery-elements-value', 'data-gallery', 'data-photos', 'data-images']) {
+      const raw = $(this).attr(attribute);
+      if (!raw) continue;
+      try {
+        visit(JSON.parse(raw));
+      } catch {
+        for (const match of decodeImageText(raw).matchAll(/(?:https?:)?\/\/(?:ip|img|images)\.ingatlancdn\.com\/[^"'\\\s<>]+/gi)) {
+          add(match[0]);
+        }
+      }
+    }
+  });
+
+  $('script').each(function () {
+    const text = $(this).html() || '';
+    if (!/ingatlancdn|gallery/i.test(text)) return;
+    try {
+      visit(JSON.parse(text));
+    } catch {
+      for (const match of decodeImageText(text).matchAll(/(?:https?:)?\/\/(?:ip|img|images)\.ingatlancdn\.com\/[^"'\\\s<>]+/gi)) {
+        add(match[0]);
+      }
+    }
+  });
+
+  const rawHtml = decodeImageText($.html());
+  for (const match of rawHtml.matchAll(/(?:https?:)?\/\/(?:ip|img|images)\.ingatlancdn\.com\/[^"'\\\s<>]+/gi)) {
+    add(match[0]);
+  }
+  return urls;
+}
+
 function collectImageUrls($, structuredData, ogImage, options = {}) {
   const baseUrl = options.baseUrl || resolveBaseUrl($, options.html || $.html());
   const rawHtml = options.html || $.html();
+  const ingatlanPage = isIngatlanPage(baseUrl);
+  const ingatlanGallery = collectIngatlanGalleryImages($, baseUrl);
+  if (ingatlanPage && ingatlanGallery.length > 0) {
+    return ingatlanGallery;
+  }
+
   const images = [];
-  const add = (value) => addImageUrl(images, value, baseUrl);
+  const add = (value) => {
+    const normalized = normalizeImageUrl(value, baseUrl);
+    if (!normalized) return;
+    if (ingatlanPage) {
+      try {
+        const host = new URL(normalized).hostname;
+        if (isBlockedImageHost(host)) return;
+      } catch {
+        return;
+      }
+    }
+    if (!images.includes(normalized)) images.push(normalized);
+  };
 
   $('img, picture source').each(function () {
+    if (isDecorativeElement($, this)) return;
     for (const attribute of IMAGE_ATTRIBUTES) add($(this).attr(attribute));
     for (const attribute of ['srcset', 'data-srcset', 'data-lazy-srcset']) {
       add(pickLargestSrcset($(this).attr(attribute)));
@@ -419,11 +540,6 @@ function normalizeImageUrl(value, baseUrl) {
   }
 }
 
-function addImageUrl(images, value, baseUrl = null) {
-  const normalized = normalizeImageUrl(value, baseUrl);
-  if (normalized && !images.includes(normalized)) images.push(normalized);
-}
-
 function isPropertyImage(value) {
   if (typeof value !== 'string' || !/^https?:\/\//i.test(value)) return false;
   if (/\.(?:svg)(?:[?#]|$)/i.test(value)) return false;
@@ -433,8 +549,11 @@ function isPropertyImage(value) {
   } catch {
     return false;
   }
+  if (isBlockedImageHost(url.hostname)) return false;
+  if (INGATLAN_GALLERY_HOST.test(url.hostname)) return !DECORATIVE_CONTEXT.test(url.pathname);
   if (TRACKING_IMAGE.test(url.pathname)) return false;
   if (IMAGE_EXTENSION.test(url.pathname)) return true;
+  if (INGATLAN_PAGE_HOST.test(url.hostname)) return false;
   return KNOWN_IMAGE_HOST.test(url.hostname)
     || /(?:^|\/)(?:image|images|photo|photos|gallery|media|uploads?)\//i.test(url.pathname);
 }
