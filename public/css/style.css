@@ -39,6 +39,7 @@
   --gray-900:         #212121;
   --white:            #ffffff;
   --black:            #000000;
+  --on-color:         #ffffff;
 
   /* Typography */
   --font-family:      'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -222,7 +223,7 @@ h1, h2, h3, h4, h5, h6 {
   right: 0;
   height: var(--header-height);
   background: var(--primary);
-  color: var(--white);
+  color: var(--on-color);
   display: flex;
   align-items: center;
   padding-inline: var(--sp-4);
@@ -233,13 +234,13 @@ h1, h2, h3, h4, h5, h6 {
 .header__brand {
   font-size: var(--fs-xl);
   font-weight: 700;
-  color: var(--white);
+  color: var(--on-color);
   display: flex;
   align-items: center;
   gap: var(--sp-2);
 }
 .header__brand:hover {
-  color: var(--white);
+  color: var(--on-color);
   text-decoration: none;
 }
 
@@ -261,7 +262,7 @@ h1, h2, h3, h4, h5, h6 {
 }
 .header__actions a:hover,
 .header__actions button:hover {
-  color: var(--white);
+  color: var(--on-color);
   text-decoration: none;
 }
 
@@ -447,6 +448,11 @@ h1, h2, h3, h4, h5, h6 {
   margin: 0 auto var(--sp-4);
 }
 
+[data-theme="dark"] .ad-slot__card {
+  background: linear-gradient(135deg, #2a2416 0%, var(--surface) 100%);
+  border-color: var(--border-color);
+}
+
 /* ----- Card ----- */
 .card {
   background: var(--white);
@@ -577,11 +583,11 @@ h1, h2, h3, h4, h5, h6 {
 
 .btn-primary {
   background: var(--primary);
-  color: var(--white);
+  color: var(--on-color);
 }
 .btn-primary:hover {
   background: var(--primary-light);
-  color: var(--white);
+  color: var(--on-color);
 }
 
 .btn-secondary {
@@ -594,29 +600,29 @@ h1, h2, h3, h4, h5, h6 {
 
 .btn-accent {
   background: var(--accent);
-  color: var(--white);
+  color: var(--on-color);
 }
 .btn-accent:hover {
   background: var(--accent-dark);
-  color: var(--white);
+  color: var(--on-color);
 }
 
 .btn-danger {
   background: var(--danger);
-  color: var(--white);
+  color: var(--on-color);
 }
 .btn-danger:hover {
   background: #b71c1c;
-  color: var(--white);
+  color: var(--on-color);
 }
 
 .btn-success {
   background: var(--success);
-  color: var(--white);
+  color: var(--on-color);
 }
 .btn-success:hover {
   background: #1b5e20;
-  color: var(--white);
+  color: var(--on-color);
 }
 
 .btn-outline {
@@ -636,16 +642,16 @@ h1, h2, h3, h4, h5, h6 {
 }
 .btn-outline-primary:hover {
   background: var(--primary);
-  color: var(--white);
+  color: var(--on-color);
 }
 
 .btn-export {
   background: var(--info);
-  color: var(--white);
+  color: var(--on-color);
 }
 .btn-export:hover {
   background: #01579b;
-  color: var(--white);
+  color: var(--on-color);
 }
 
 .btn-ghost {
@@ -828,7 +834,7 @@ select.form-control {
   display: flex;
   align-items: center;
   padding-left: var(--sp-2);
-  color: var(--white);
+  color: var(--on-color);
   font-weight: 600;
   min-width: 2rem;
 }
@@ -842,7 +848,7 @@ select.form-control {
   border-radius: var(--radius-full);
   font-size: var(--fs-xl);
   font-weight: 800;
-  color: var(--white);
+  color: var(--on-color);
   background: var(--primary);
 }
 .score-badge--sm {
@@ -1441,7 +1447,7 @@ select.form-control {
 .quiz-option.is-selected .quiz-option__checkbox::after {
   content: '✓';
   position: absolute;
-  color: var(--white);
+  color: var(--on-color);
   font-size: 12px;
   font-weight: bold;
   top: 50%;
@@ -1493,7 +1499,7 @@ select.form-control {
   text-align: center;
   padding: var(--sp-8) var(--sp-4);
   background: linear-gradient(135deg, var(--primary), var(--primary-light));
-  color: var(--white);
+  color: var(--on-color);
   border-radius: var(--radius-lg);
   margin-bottom: var(--sp-6);
 }
@@ -2102,7 +2108,7 @@ select.form-control {
   z-index: 2;
   text-align: center;
   padding: var(--sp-10) var(--sp-6);
-  color: var(--white);
+  color: var(--on-color);
 }
 
 .pf-hero__title {
@@ -2147,7 +2153,7 @@ select.form-control {
   bottom: var(--sp-2);
   right: var(--sp-2);
   background: rgba(0,0,0,0.7);
-  color: var(--white);
+  color: var(--on-color);
   font-size: var(--fs-xs);
   padding: var(--sp-1) var(--sp-2);
   border-radius: var(--radius-full);
@@ -2156,7 +2162,7 @@ select.form-control {
 /* Price tag */
 .pf-price-tag {
   background: var(--primary);
-  color: var(--white);
+  color: var(--on-color);
   padding: var(--sp-1) var(--sp-3);
   border-radius: var(--radius-full);
   font-weight: 700;
@@ -2750,7 +2756,7 @@ select.form-control {
   right: var(--sp-4);
   background: rgba(255,255,255,0.15);
   border: none;
-  color: var(--white);
+  color: var(--on-color);
   width: 44px;
   height: 44px;
   border-radius: var(--radius-full);
@@ -2771,7 +2777,7 @@ select.form-control {
   transform: translateY(-50%);
   background: rgba(255,255,255,0.15);
   border: none;
-  color: var(--white);
+  color: var(--on-color);
   width: 48px;
   height: 48px;
   border-radius: var(--radius-full);
@@ -2812,7 +2818,7 @@ select.form-control {
 .toast {
   pointer-events: auto;
   background: var(--gray-900);
-  color: var(--white);
+  color: var(--on-color);
   padding: var(--sp-3) var(--sp-4);
   border-radius: var(--radius);
   font-size: var(--fs-sm);
@@ -2949,7 +2955,7 @@ select.form-control {
   height: 36px;
   border-radius: var(--radius-full);
   background: var(--primary);
-  color: var(--white);
+  color: var(--on-color);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3050,6 +3056,7 @@ select.form-control {
   --gray-900:         #e0e0e0;
   --white:            #1e1e1e;
   --black:            #e0e0e0;
+  --on-color:         #f8fafc;
 
   /* Shadows — more subtle on dark backgrounds */
   --shadow-xs:        0 1px 2px rgba(0,0,0,0.2);
