@@ -69,22 +69,36 @@ function normalizeCityInfo(data) {
   };
 }
 
-async function saveScrapedProperty(db, data) {
-  const id = crypto.randomUUID();
-  await db.prepare(`INSERT INTO scraped_properties (id, url, title, price, price_text, location, city, size_sqm, rooms, description, property_type, listing_id, image_urls, scraped_data)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
-    id, data.url, data.title, data.price, data.priceText,
-    data.location, data.city, data.sizeSqm, data.rooms,
-    data.description, data.propertyType, data.listingId,
-    JSON.stringify(data.imageUrls),
-    JSON.stringify({
-      parameters: data.parameters,
-      structuredData: data.structuredData,
-      imageSources: data.imageSources || [],
-      imageCount: Array.isArray(data.imageUrls) ? data.imageUrls.length : 0,
-      imageIngestedAt: data.imageIngestedAt || null
-    })
-  );
+async function saveScrapedProperty(db, data, existingId = null) {
+  const id = existingId || crypto.randomUUID();
+  const scrapedData = JSON.stringify({
+    parameters: data.parameters,
+    structuredData: data.structuredData,
+    imageSources: data.imageSources || [],
+    imageCount: Array.isArray(data.imageUrls) ? data.imageUrls.length : 0,
+    imageIngestedAt: data.imageIngestedAt || null
+  });
+
+  if (existingId) {
+    await db.prepare(`UPDATE scraped_properties SET
+      url = ?, title = ?, price = ?, price_text = ?, location = ?, city = ?,
+      size_sqm = ?, rooms = ?, description = ?, property_type = ?, listing_id = ?,
+      image_urls = ?, scraped_data = ?, updated_at = datetime('now')
+      WHERE id = ?`).run(
+      data.url, data.title, data.price, data.priceText,
+      data.location, data.city, data.sizeSqm, data.rooms,
+      data.description, data.propertyType, data.listingId,
+      JSON.stringify(data.imageUrls), scrapedData, id
+    );
+  } else {
+    await db.prepare(`INSERT INTO scraped_properties (id, url, title, price, price_text, location, city, size_sqm, rooms, description, property_type, listing_id, image_urls, scraped_data)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      id, data.url, data.title, data.price, data.priceText,
+      data.location, data.city, data.sizeSqm, data.rooms,
+      data.description, data.propertyType, data.listingId,
+      JSON.stringify(data.imageUrls), scrapedData
+    );
+  }
   return db.prepare('SELECT * FROM scraped_properties WHERE id = ?').get(id);
 }
 
@@ -309,8 +323,7 @@ router.post('/scrape-html', (req, res, next) => {
 
   const db = await getDb();
   try {
-    const existing = await db.prepare('SELECT * FROM scraped_properties WHERE url = ?').get(url);
-    if (existing) return res.json({ success: true, property: existing, cached: true });
+    const existing = url ? await db.prepare('SELECT * FROM scraped_properties WHERE url = ?').get(url) : null;
 
     let html = req.file.buffer.toString('utf8');
     if (/charset\s*=\s*["']?(?:windows-1250|iso-8859-2)/i.test(html.slice(0, 4096))) {
@@ -330,11 +343,12 @@ router.post('/scrape-html', (req, res, next) => {
     data.imageUrls = ingestion.urls;
     data.imageSources = ingestion.results;
     data.imageIngestedAt = new Date().toISOString();
-    const property = await saveScrapedProperty(db, data);
+    const property = await saveScrapedProperty(db, data, existing ? existing.id : null);
     res.json({
       success: true,
       property,
-      cached: false,
+      cached: Boolean(existing),
+      updated: Boolean(existing),
       imported: true,
       imageCount: data.imageUrls.length,
       imageStored: ingestion.stored,

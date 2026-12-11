@@ -147,6 +147,25 @@ describe('Property Finder Routes', () => {
     }
   });
 
+  test('re-importing saved HTML updates the existing listing', async () => {
+    const url = `https://ingatlan.com/reimport-${Date.now()}`;
+    const first = await request(app)
+      .post('/property-finder/scrape-html')
+      .field('url', url)
+      .attach('html', Buffer.from('<html><body><h1>First title</h1></body></html>'), { filename: 'first.html', contentType: 'text/html' });
+    expect(first.status).toBe(200);
+    expect(first.body.updated).toBe(false);
+
+    const second = await request(app)
+      .post('/property-finder/scrape-html')
+      .field('url', url)
+      .attach('html', Buffer.from('<html><body><h1>Second title</h1></body></html>'), { filename: 'second.html', contentType: 'text/html' });
+    expect(second.status).toBe(200);
+    expect(second.body.updated).toBe(true);
+    expect(second.body.property.id).toBe(first.body.property.id);
+    expect(second.body.property.title).toBe('Second title');
+  });
+
   test('POST /property-finder/property/:id/add-to-houses copies a listing for review', async () => {
     const db = await getDb();
     const propertyId = crypto.randomUUID();
