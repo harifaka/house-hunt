@@ -42,7 +42,7 @@
     currentGroup = [];
     all.forEach(function(img) {
       currentGroup.push({
-        src: img.src,
+        src: img.dataset.full || img.src,
         alt: img.alt || '',
         caption: img.dataset.caption || img.alt || ''
       });
@@ -70,11 +70,37 @@
     var item = currentGroup[currentIndex];
     imgEl.src = item.src;
     imgEl.alt = item.alt;
-    captionEl.textContent = item.caption;
-    captionEl.style.display = item.caption ? 'block' : 'none';
+    setCaption(item.caption);
     counterEl.textContent = (currentIndex + 1) + ' / ' + currentGroup.length;
     prevBtn.style.display = currentGroup.length > 1 ? 'flex' : 'none';
     nextBtn.style.display = currentGroup.length > 1 ? 'flex' : 'none';
+  }
+
+  function setCaption(text) {
+    captionEl.classList.remove('is-marquee');
+    captionEl.textContent = '';
+    if (!text) {
+      captionEl.style.display = 'none';
+      return;
+    }
+    captionEl.style.display = 'block';
+    var probe = document.createElement('span');
+    probe.textContent = text;
+    captionEl.appendChild(probe);
+    if (probe.scrollWidth <= captionEl.clientWidth + 4) return;
+
+    captionEl.classList.add('is-marquee');
+    captionEl.textContent = '';
+    var track = document.createElement('span');
+    track.className = 'lightbox-overlay__caption-track';
+    var first = document.createElement('span');
+    first.textContent = text;
+    var second = document.createElement('span');
+    second.setAttribute('aria-hidden', 'true');
+    second.textContent = text;
+    track.appendChild(first);
+    track.appendChild(second);
+    captionEl.appendChild(track);
   }
 
   document.addEventListener('DOMContentLoaded', function() {

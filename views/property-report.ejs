@@ -148,9 +148,12 @@
             <div class="grid grid-2 gap-4">
               <!-- Images -->
               <div>
-                <% if (prop.imageUrls && prop.imageUrls.length > 0) { %>
+                <% var scraped = {}; try { scraped = JSON.parse(prop.scraped_data || '{}'); } catch(e) {} %>
+                <% var variants = Array.isArray(scraped.imageVariants) ? scraped.imageVariants : []; %>
+                <% var thumbs = variants.length ? variants.slice(0, 4).map(function(v) { return v.thumb || v.full; }) : (prop.imageUrls || []).slice(0, 4); %>
+                <% if (thumbs.length > 0) { %>
                   <div class="pf-gallery pf-gallery--small">
-                    <% prop.imageUrls.slice(0, 4).forEach(function(img) { %>
+                    <% thumbs.forEach(function(img) { %>
                       <img src="<%= img %>" alt="" loading="lazy" class="pf-gallery__thumb"
                            onerror="this.src='https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=400'" />
                     <% }); %>

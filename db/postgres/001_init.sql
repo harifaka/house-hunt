@@ -126,10 +126,12 @@ CREATE TABLE IF NOT EXISTS house_images (
   id TEXT PRIMARY KEY,
   house_id TEXT NOT NULL REFERENCES houses(id) ON DELETE CASCADE,
   filename TEXT NOT NULL,
+  thumb_filename TEXT,
   caption TEXT,
   sort_order INTEGER DEFAULT 0,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
+ALTER TABLE house_images ADD COLUMN IF NOT EXISTS thumb_filename TEXT;
 
 CREATE TABLE IF NOT EXISTS heating_calculations (
   id TEXT PRIMARY KEY,

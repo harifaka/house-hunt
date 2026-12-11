@@ -166,6 +166,16 @@ describe('Scraper Utilities', () => {
       expect(property.imageUrls).not.toContain('https://ingatlan.com/images/small.jpg');
       expect(property.imageUrls.join(' ')).not.toMatch(/logo|1x1/i);
     });
+    test('pairs resized thumbnails with the same ingatlan gallery key', () => {
+      const key = 'eyJrZXkiOiJlMFwvMWVcLzM1MzgzMTQyXzI0NDc0MjE3My5qcGciLCJrZWVwX3JhdGlvIjp0cnVlfQ==';
+      const thumb = `https://ip.ingatlancdn.com/resize/office/228x171/hash/${key}?source=gallery`;
+      const full = `https://ip.ingatlancdn.com/resize/office/1920x1080/hash/${key}?source=gallery`;
+      const html = `<html><head><base href="https://ingatlan.com/"><div data-details-page--gallery-elements-value='${JSON.stringify([{ url: thumb }, { url: full }])}'></div></head><body></body></html>`;
+      const property = extractProperty(html, 'https://ingatlan.com/35383142');
+      expect(property.imageUrls).toEqual([full]);
+      expect(property.imageVariants).toEqual([{ key: 'e0/1e/35383142_244742173.jpg', thumb, full, caption: '' }]);
+    });
+
     test('prioritizes the ingatlan.com gallery CDN and ignores UI icons', () => {
       const gallery = [
         'https://ip.ingatlancdn.com/resize/office/800x800/hash1/base64one==?source=gallery',

@@ -26,13 +26,13 @@
     </div>
 
     <!-- Image Gallery -->
-    <% if (property.imageUrls && property.imageUrls.length > 0) { %>
+    <% if (property.imageVariants && property.imageVariants.length > 0) { %>
     <section class="pf-section">
-      <h3 class="mb-3">📷 <%= lang === 'en' ? 'Photos' : 'Képek' %> (<%= property.imageUrls.length %>)</h3>
+      <h3 class="mb-3">📷 <%= lang === 'en' ? 'Photos' : 'Képek' %> (<%= property.imageVariants.length %>)</h3>
       <div class="pf-gallery">
-        <% property.imageUrls.forEach(function(img, idx) { %>
+        <% property.imageVariants.forEach(function(img, idx) { %>
           <div class="pf-gallery__item<%= idx === 0 ? ' pf-gallery__item--main' : '' %>">
-              <img src="<%= img %>" alt="Photo <%= idx + 1 %>" loading="lazy"
+              <img src="<%= img.thumb || img.full %>" data-full="<%= img.full || img.thumb %>" data-caption="<%= img.caption || '' %>" alt="<%= img.caption || ('Photo ' + (idx + 1)) %>" loading="lazy"
                  onerror="this.src='https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=400'"
                 onclick="openLightbox(<%= idx %>)" />
           </div>
@@ -206,6 +206,7 @@
       <button class="pf-lightbox__nav pf-lightbox__nav--prev" type="button" aria-label="<%= lang === 'en' ? 'Previous photo' : 'Előző kép' %>" onclick="event.stopPropagation(); changeLightbox(-1)">&#8249;</button>
       <img id="lightbox-img" src="" alt="Full size" />
       <button class="pf-lightbox__nav pf-lightbox__nav--next" type="button" aria-label="<%= lang === 'en' ? 'Next photo' : 'Következő kép' %>" onclick="event.stopPropagation(); changeLightbox(1)">&#8250;</button>
+      <div class="pf-lightbox__caption" id="lightbox-caption"></div>
       <span class="pf-lightbox__count" id="lightbox-count" aria-live="polite"></span>
     </div>
 
@@ -214,23 +215,59 @@
 </div>
 <%- include('partials/scripts') %>
 <script>
-var lightboxImages = Array.from(document.querySelectorAll('.pf-gallery__item img')).map(function(img) { return img.src; });
+var lightboxItems = Array.from(document.querySelectorAll('.pf-gallery__item img')).map(function(img) {
+  return {
+    src: img.dataset.full || img.src,
+    caption: img.dataset.caption || img.alt || ''
+  };
+});
 var lightboxIndex = 0;
 
 function openLightbox(index) {
-  if (!lightboxImages.length) return;
+  if (!lightboxItems.length) return;
   lightboxIndex = index;
   updateLightbox();
   document.getElementById('lightbox').classList.add('is-active');
 }
 
+function setLightboxCaption(text) {
+  var caption = document.getElementById('lightbox-caption');
+  caption.classList.remove('is-marquee');
+  caption.textContent = '';
+  if (!text) {
+    caption.style.display = 'none';
+    return;
+  }
+  caption.style.display = 'block';
+  var probe = document.createElement('span');
+  probe.textContent = text;
+  caption.appendChild(probe);
+  if (probe.scrollWidth <= caption.clientWidth + 4) return;
+
+  caption.classList.add('is-marquee');
+  caption.textContent = '';
+  var track = document.createElement('span');
+  track.className = 'pf-lightbox__caption-track';
+  var first = document.createElement('span');
+  first.textContent = text;
+  var second = document.createElement('span');
+  second.setAttribute('aria-hidden', 'true');
+  second.textContent = text;
+  track.appendChild(first);
+  track.appendChild(second);
+  caption.appendChild(track);
+}
+
 function updateLightbox() {
-  document.getElementById('lightbox-img').src = lightboxImages[lightboxIndex];
-  document.getElementById('lightbox-count').textContent = (lightboxIndex + 1) + ' / ' + lightboxImages.length;
+  var item = lightboxItems[lightboxIndex];
+  document.getElementById('lightbox-img').src = item.src;
+  document.getElementById('lightbox-img').alt = item.caption || 'Full size';
+  setLightboxCaption(item.caption);
+  document.getElementById('lightbox-count').textContent = (lightboxIndex + 1) + ' / ' + lightboxItems.length;
 }
 
 function changeLightbox(direction) {
-  lightboxIndex = (lightboxIndex + direction + lightboxImages.length) % lightboxImages.length;
+  lightboxIndex = (lightboxIndex + direction + lightboxItems.length) % lightboxItems.length;
   updateLightbox();
 }
 

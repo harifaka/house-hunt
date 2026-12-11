@@ -1616,6 +1616,38 @@
     },
     {
       "method": "POST",
+      "path": "/houses/:id/images/:imageId/caption",
+      "summary": "Update an existing house image caption.",
+      "params": [
+        {
+          "name": "id",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        },
+        {
+          "name": "imageId",
+          "in": "path",
+          "type": "string",
+          "required": true,
+          "format": "uuid"
+        }
+      ],
+      "query": [],
+      "body": [
+        {
+          "name": "caption",
+          "in": "body",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "response": "Success",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
       "path": "/houses/:id/delete-image/:imageId",
       "summary": "Delete a house image.",
       "params": [

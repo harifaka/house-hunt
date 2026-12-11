@@ -45,9 +45,7 @@ class IngatlanComExtractor extends HeuristicExtractor {
   extract($, url) {
     const result = super.extract($, url);
     const listingData = readDataJson($, '[data-details-page--moneycheck-listing-data-value]');
-    const galleryData = readDataJson($, '[data-details-page--gallery-elements-value]');
     const listing = getStructuredFields(listingData);
-    const embeddedImages = collectUrlsFromGallery(galleryData, url);
     const priceHuf = listingData?.priceHuf?.amount;
     const listingPrice = priceHuf == null ? listing.price : parsePrice(priceHuf) / 100;
     const visiblePrice = parsePrice(result.priceText);
@@ -63,7 +61,18 @@ class IngatlanComExtractor extends HeuristicExtractor {
     const fullDescription = $('#listing-description').first().clone();
     fullDescription.find('br').replaceWith('\n');
     result.description = fullDescription.text().trim() || listing.description || result.description;
-    result.imageUrls = [...new Set([...embeddedImages, ...result.imageUrls])];
+    const galleryVariants = collectIngatlanGalleryVariants($, url);
+    if (galleryVariants.length > 0) {
+      result.imageVariants = galleryVariants;
+      result.imageUrls = galleryVariants.map((variant) => variant.full);
+    } else {
+      result.imageVariants = (result.imageUrls || []).map((imageUrl) => ({
+        key: imageUrl,
+        thumb: imageUrl,
+        full: imageUrl,
+        caption: ''
+      }));
+    }
     result.parameters = { ...result.parameters, ...readLabeledFields(listingData) };
     result.structuredData = listingData || result.structuredData;
     return result;
@@ -138,6 +147,16 @@ function extractProperty(html, url) {
   const property = getExtractor(imageBaseUrl).extract($, imageBaseUrl);
   property.url = propertyUrl;
   property.listingId = getListingId(propertyUrl);
+  if (!Array.isArray(property.imageVariants) || property.imageVariants.length === 0) {
+    property.imageVariants = (property.imageUrls || []).map((imageUrl) => ({
+      key: imageUrl,
+      thumb: imageUrl,
+      full: imageUrl,
+      caption: ''
+    }));
+  } else {
+    property.imageUrls = property.imageVariants.map((variant) => variant.full);
+  }
   return property;
 }
 
@@ -327,26 +346,53 @@ function isDecorativeElement($, element) {
   return DECORATIVE_CONTEXT.test(context);
 }
 
-function collectIngatlanGalleryImages($, baseUrl) {
-  const urls = [];
-  const add = (value) => {
+function decodeIngatlanKey(url) {
+  try {
+    const parsed = new URL(url);
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const encoded = parts.find((part) => /^eyJ[A-Za-z0-9_-]+={0,2}$/.test(part));
+    if (encoded) {
+      try {
+        const decoded = Buffer.from(encoded.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+        const payload = JSON.parse(decoded);
+        if (payload && payload.key) return payload.key;
+      } catch {
+        // Fall through to the path-based key.
+      }
+    }
+    const match = parsed.pathname.match(/^\/resize\/[^/]+\/[^/]+\/[^/]+\/(.+)$/);
+    return match ? match[1] : parsed.pathname;
+  } catch {
+    return String(url);
+  }
+}
+
+function ingatlanVariantSize(url) {
+  const match = String(url).match(/\/resize\/[^/]+\/(\d+)x(\d+)\//i);
+  return match ? Number(match[1]) * Number(match[2]) : 0;
+}
+
+function collectIngatlanGalleryVariants($, baseUrl) {
+  const entries = [];
+  const add = (value, caption = '') => {
     const normalized = normalizeUrl(value, baseUrl);
-    if (normalized && isIngatlanGalleryUrl(normalized) && !urls.includes(normalized)) {
-      urls.push(normalized);
+    if (normalized && isIngatlanGalleryUrl(normalized)) {
+      entries.push({ url: normalized, caption: String(caption || '').trim() });
     }
   };
-  const visit = (value) => {
-    if (Array.isArray(value)) return value.forEach(visit);
+  const visit = (value, inheritedCaption = '') => {
+    if (Array.isArray(value)) return value.forEach((item) => visit(item, inheritedCaption));
     if (typeof value === 'string') {
-      add(value);
+      add(value, inheritedCaption);
       return;
     }
     if (!value || typeof value !== 'object') return;
+    const caption = value.caption || value.alt || value.title || value.description || inheritedCaption || '';
     for (const [key, item] of Object.entries(value)) {
       if (typeof item === 'string' && /^(url|src|image|images|imageurl|href|sourceurl|original(?:url)?|full(?:url)?|large(?:url)?|highresolution(?:url)?|thumbnail(?:url)?)$/i.test(key)) {
-        add(item);
+        add(item, caption);
       } else if (item && typeof item === 'object') {
-        visit(item);
+        visit(item, caption);
       }
     }
   };
@@ -381,16 +427,45 @@ function collectIngatlanGalleryImages($, baseUrl) {
   for (const match of rawHtml.matchAll(/(?:https?:)?\/\/(?:ip|img|images)\.ingatlancdn\.com\/[^"'\\\s<>]+/gi)) {
     add(match[0]);
   }
-  return urls;
+
+  const altByUrl = new Map();
+  $('img[alt]').each(function () {
+    const alt = String($(this).attr('alt') || '').trim();
+    if (!alt) return;
+    for (const attribute of ['src', 'data-src', 'data-original']) {
+      const normalized = normalizeUrl($(this).attr(attribute), baseUrl);
+      if (normalized) altByUrl.set(normalized, alt);
+    }
+  });
+
+  const groups = new Map();
+  for (const entry of entries) {
+    const key = decodeIngatlanKey(entry.url);
+    if (!groups.has(key)) groups.set(key, { key, urls: [], caption: '' });
+    const group = groups.get(key);
+    if (!group.urls.includes(entry.url)) group.urls.push(entry.url);
+    if (!group.caption && entry.caption) group.caption = entry.caption;
+    if (!group.caption && altByUrl.has(entry.url)) group.caption = altByUrl.get(entry.url);
+  }
+
+  return [...groups.values()].map((group) => {
+    const ordered = [...group.urls].sort((a, b) => ingatlanVariantSize(a) - ingatlanVariantSize(b));
+    return {
+      key: group.key,
+      thumb: ordered[0],
+      full: ordered[ordered.length - 1],
+      caption: group.caption || ''
+    };
+  });
 }
 
 function collectImageUrls($, structuredData, ogImage, options = {}) {
   const baseUrl = options.baseUrl || resolveBaseUrl($, options.html || $.html());
   const rawHtml = options.html || $.html();
   const ingatlanPage = isIngatlanPage(baseUrl);
-  const ingatlanGallery = collectIngatlanGalleryImages($, baseUrl);
+  const ingatlanGallery = collectIngatlanGalleryVariants($, baseUrl);
   if (ingatlanPage && ingatlanGallery.length > 0) {
-    return ingatlanGallery;
+    return ingatlanGallery.map((variant) => variant.full);
   }
 
   const images = [];

@@ -84,7 +84,8 @@
           <div class="image-gallery">
             <% images.forEach(function(img) { %>
               <div class="image-gallery__item">
-                <img src="<%= imageSrc(img.filename) %>"
+                <img src="<%= imageSrc(img.thumb_filename || img.filename) %>"
+                     data-full="<%= imageSrc(img.filename) %>"
                      alt="<%= img.caption || house.name %>"
                      class="image-gallery__img"
                      data-lightbox="house-gallery"
@@ -97,6 +98,10 @@
                       onsubmit="return confirm('<%= lang === 'en' ? 'Delete this photo?' : 'Törli ezt a fotót?' %>')">
                   <button type="submit" class="btn btn-sm btn-danger">🗑️</button>
                 </form>
+                <button type="button" class="btn btn-sm btn-secondary image-gallery__edit"
+                        data-image-id="<%= img.id %>" data-caption="<%= img.caption || '' %>"
+                        onclick="editImageCaption(this)"
+                        title="<%= lang === 'en' ? 'Edit caption' : 'Felirat szerkesztése' %>">✏️</button>
               </div>
             <% }); %>
           </div>
@@ -325,8 +330,9 @@
         <form id="image-upload-form">
           <div class="modal__body">
             <div class="form-group">
-              <label class="form-label"><%= lang === 'en' ? 'Photo' : 'Fotó' %></label>
-              <input type="file" name="image" accept="image/*" class="form-control" required id="house-image-input">
+              <label class="form-label"><%= lang === 'en' ? 'Photos' : 'Fotók' %></label>
+              <input type="file" name="images" accept="image/*" class="form-control" multiple id="house-image-input">
+              <p class="text-muted text-xs mt-1"><%= lang === 'en' ? 'Select up to 20 photos, 50 MB total.' : 'Legfeljebb 20 fotó, összesen 50 MB.' %></p>
             </div>
             <div class="form-group">
               <label class="form-label"><%= lang === 'en' ? 'Caption (optional)' : 'Felirat (opcionális)' %></label>
@@ -395,6 +401,7 @@
 </div>
 <%- include('partials/scripts') %>
 <script>
+  var langEn = '<%= lang %>' === 'en';
   // Close modals on overlay click
   document.querySelectorAll('.modal-overlay').forEach(function(overlay) {
     overlay.addEventListener('click', function(e) {
@@ -414,7 +421,17 @@
         reader.onload = function(e) {
           imagePreviewImg.src = e.target.result;
           imagePreview.style.display = 'block';
-        };
+          var label = document.getElementById('image-upload-count');
+          if (!label) {
+            label = document.createElement('p');
+            label.id = 'image-upload-count';
+            label.className = 'text-xs text-muted mt-1';
+            imagePreview.appendChild(label);
+          }
+          label.textContent = (this.files.length > 1
+            ? '<%= lang === "en" ? "Selected photos: " : "Kiválasztott fotók: " %>' + this.files.length
+            : '');
+        }.bind(this);
         reader.readAsDataURL(this.files[0]);
       }
     });
@@ -425,8 +442,18 @@
   if (imageForm) {
     imageForm.addEventListener('submit', function(e) {
       e.preventDefault();
+      var files = Array.from(imageInput.files || []);
+      if (!files.length) {
+        window.showToast(langEn ? 'Choose at least one photo' : 'Válassz legalább egy fotót', 'error');
+        return;
+      }
+      var totalBytes = files.reduce(function(sum, file) { return sum + file.size; }, 0);
+      if (totalBytes > 50 * 1024 * 1024) {
+        window.showToast(langEn ? 'The selected photos exceed 50 MB.' : 'A kiválasztott fotók meghaladják az 50 MB-ot.', 'error');
+        return;
+      }
       var formData = new FormData();
-      formData.append('image', imageInput.files[0]);
+      files.forEach(function(file) { formData.append('images', file); });
       formData.append('caption', document.getElementById('house-image-caption').value);
 
       var btn = document.getElementById('upload-image-btn');
@@ -437,20 +464,50 @@
         method: 'POST',
         body: formData
       })
-      .then(function(r) { return r.json(); })
+      .then(function(r) {
+        return r.json().then(function(data) {
+          if (!r.ok) throw new Error(data.error || 'Upload failed');
+          return data;
+        });
+      })
       .then(function(data) {
         if (data.success) {
-          window.showToast('<%= lang === "en" ? "Photo uploaded!" : "Fotó feltöltve!" %>', 'success');
+          window.showToast(
+            langEn
+              ? (data.count > 1 ? data.count + ' photos uploaded!' : 'Photo uploaded!')
+              : (data.count > 1 ? data.count + ' fotó feltöltve!' : 'Fotó feltöltve!'),
+            'success'
+          );
           window.location.reload();
         }
       })
-      .catch(function() {
+      .catch(function(error) {
         btn.disabled = false;
-        btn.textContent = '<%= lang === "en" ? "Upload" : "Feltöltés" %>';
-        window.showToast('<%= lang === "en" ? "Upload failed" : "Feltöltés sikertelen" %>', 'error');
+        btn.textContent = langEn ? 'Upload' : 'Feltöltés';
+        window.showToast(error.message || (langEn ? 'Upload failed' : 'Feltöltés sikertelen'), 'error');
       });
     });
   }
+
+  // Edit an image caption
+  window.editImageCaption = function(button) {
+    var imageId = button.getAttribute('data-image-id');
+    var current = button.getAttribute('data-caption') || '';
+    var caption = window.prompt(langEn ? 'Image caption' : 'Kép felirata', current);
+    if (caption === null) return;
+    fetch('/houses/<%= house.id %>/images/' + encodeURIComponent(imageId) + '/caption', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ caption: caption })
+    })
+      .then(function(r) { return r.json().then(function(data) { if (!r.ok) throw new Error(data.error || 'Failed'); return data; }); })
+      .then(function(data) {
+        if (data.success) window.location.reload();
+      })
+      .catch(function(error) {
+        window.showToast(error.message || (langEn ? 'Could not save caption' : 'A felirat mentése nem sikerült'), 'error');
+      });
+  };
 
   // AI Vision analysis (on demand — DeepSeek)
   (function() {
@@ -591,7 +648,8 @@
               item.className = 'image-gallery__item';
 
               var imgEl = document.createElement('img');
-              imgEl.src = img.url || img.filename;
+              imgEl.src = img.thumbUrl || img.url || img.filename;
+              imgEl.dataset.full = img.url || img.filename;
               imgEl.alt = img.caption || '';
               imgEl.className = 'image-gallery__img';
               imgEl.dataset.lightbox = 'house-gallery';
@@ -622,6 +680,15 @@
               btn.textContent = '🗑️';
               form.appendChild(btn);
               item.appendChild(form);
+
+              var editBtn = document.createElement('button');
+              editBtn.type = 'button';
+              editBtn.className = 'btn btn-sm btn-secondary image-gallery__edit';
+              editBtn.textContent = '✏️';
+              editBtn.dataset.imageId = img.id;
+              editBtn.dataset.caption = img.caption || '';
+              editBtn.addEventListener('click', function() { window.editImageCaption(editBtn); });
+              item.appendChild(editBtn);
 
               gallery.appendChild(item);
             });

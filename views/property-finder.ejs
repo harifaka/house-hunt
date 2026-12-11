@@ -9,75 +9,111 @@
   <%- include('partials/sidebar') %>
   <main class="main-content">
 
-    <!-- Hero Section -->
-    <section class="pf-hero">
-      <div class="pf-hero__bg" style="background-image: url('https://images.unsplash.com/photo-1560518883-ce09059eeffa?w=1600&q=80')"></div>
-      <div class="pf-hero__overlay"></div>
-      <div class="pf-hero__content">
-        <h1 class="pf-hero__title"><%= lang === 'en' ? 'Property Finder' : 'Ingatlan Kereső' %></h1>
-        <p class="pf-hero__subtitle"><%= lang === 'en' ? 'Scrape, analyze, and compare properties from ingatlan.com' : 'Ingatlanok keresése, elemzése és összehasonlítása az ingatlan.com-ról' %></p>
+    <!-- Workspace header -->
+    <section class="pf-workspace-header">
+      <div>
+        <span class="pf-eyebrow">ingatlan.com</span>
+        <h1 class="pf-workspace-header__title"><%= lang === 'en' ? 'Property Finder' : 'Ingatlan Kereső' %></h1>
+        <p class="pf-workspace-header__subtitle"><%= lang === 'en' ? 'Import listings, analyse the market, and compare selected homes in one workspace.' : 'Hirdetések importálása, piaci elemzés és a kiválasztott otthonok összehasonlítása egy munkaterületen.' %></p>
+      </div>
+      <div class="pf-workspace-header__actions">
+        <button class="btn btn-accent" onclick="openPropertyModal('scrape-modal')">＋ <%= lang === 'en' ? 'New property' : 'Új ingatlan' %></button>
+        <button class="btn btn-secondary" onclick="openPropertyModal('city-modal')">🏙️ <%= lang === 'en' ? 'City analysis' : 'Városi piacelemzés' %></button>
       </div>
     </section>
 
-    <!-- Scrape URL Section -->
-    <section class="pf-section">
-      <div class="card pf-card">
-        <div class="card__header">
-          <h3 class="card__title">🔗 <%= lang === 'en' ? 'Scrape Property' : 'Ingatlan beolvasása' %></h3>
+    <!-- Workspace stats -->
+    <section class="pf-stats-row">
+      <div class="pf-stat"><span class="pf-stat__value"><%= properties.length %></span><span class="pf-stat__label"><%= lang === 'en' ? 'Properties' : 'Ingatlan' %></span></div>
+      <div class="pf-stat"><span class="pf-stat__value"><%= properties.filter(function(p) { return Boolean(p.llm_analysis); }).length %></span><span class="pf-stat__label"><%= lang === 'en' ? 'Analyzed' : 'Elemezve' %></span></div>
+      <div class="pf-stat"><span class="pf-stat__value"><%= reports.length %></span><span class="pf-stat__label"><%= lang === 'en' ? 'Reports' : 'Jelentés' %></span></div>
+      <div class="pf-stat"><span class="pf-stat__value"><%= cities.length %></span><span class="pf-stat__label"><%= lang === 'en' ? 'Cities' : 'Város' %></span></div>
+    </section>
+
+    <!-- Workspace hub -->
+    <section class="pf-hub">
+      <button type="button" class="pf-hub-card" onclick="openPropertyModal('scrape-modal')">
+        <span class="pf-hub-card__icon">🔗</span>
+        <span class="pf-hub-card__title"><%= lang === 'en' ? 'Import a listing' : 'Hirdetés importálása' %></span>
+        <span class="pf-hub-card__description"><%= lang === 'en' ? 'Past an ingatlan.com URL or upload a saved HTML page.' : 'Illessz be egy ingatlan.com URL-t, vagy tölts fel mentett HTML-oldalt.' %></span>
+        <span class="pf-hub-card__status"><%= lang === 'en' ? 'URL or saved page' : 'URL vagy mentett oldal' %></span>
+      </button>
+      <button type="button" class="pf-hub-card" onclick="openPropertyModal('city-modal')">
+        <span class="pf-hub-card__icon">🏙️</span>
+        <span class="pf-hub-card__title"><%= lang === 'en' ? 'City analysis' : 'Városi piacelemzés' %></span>
+        <span class="pf-hub-card__description"><%= lang === 'en' ? 'Search listings and collect city-level market context.' : 'Hirdetések keresése és városi szintű piaci háttér gyűjtése.' %></span>
+        <span class="pf-hub-card__status"><%= cities.length %> <%= lang === 'en' ? 'cities' : 'város' %></span>
+      </button>
+      <button type="button" class="pf-hub-card" onclick="scrollToSection('scraped-properties')">
+        <span class="pf-hub-card__icon">🏡</span>
+        <span class="pf-hub-card__title"><%= lang === 'en' ? 'Imported properties' : 'Beolvasott ingatlanok' %></span>
+        <span class="pf-hub-card__description"><%= lang === 'en' ? 'Review photos, run analysis, and add a property to your houses.' : 'Képek átnézése, elemzés futtatása és hozzáadás a házakhoz.' %></span>
+        <span class="pf-hub-card__status"><%= properties.length %> <%= lang === 'en' ? 'properties' : 'ingatlan' %></span>
+      </button>
+      <button type="button" class="pf-hub-card" onclick="scrollToSection('reports')">
+        <span class="pf-hub-card__icon">📄</span>
+        <span class="pf-hub-card__title"><%= lang === 'en' ? 'Comparison reports' : 'Összehasonlító jelentések' %></span>
+        <span class="pf-hub-card__description"><%= lang === 'en' ? 'Open a report, download the professional PDF, or delete an old one.' : 'Jelentés megnyitása, professzionális PDF letöltése vagy törlése.' %></span>
+        <span class="pf-hub-card__status"><%= reports.length %> <%= lang === 'en' ? 'reports' : 'jelentés' %></span>
+      </button>
+    </section>
+
+    <!-- Import modal -->
+    <div class="modal-overlay" id="scrape-modal">
+      <div class="modal">
+        <div class="modal__header">
+          <h3 class="modal__title">🔗 <%= lang === 'en' ? 'Import a property' : 'Ingatlan importálása' %></h3>
+          <button class="modal__close" type="button" onclick="closePropertyModal('scrape-modal')">&times;</button>
         </div>
-        <div class="card__body">
-          <p class="text-muted mb-3"><%= lang === 'en' ? 'Paste an ingatlan.com listing URL to scrape property details, images, and generate a pre-inspection analysis.' : 'Illessz be egy ingatlan.com hirdetés URL-t az ingatlan adatainak, képeinek és előzetes elemzésének beolvasásához.' %></p>
-          <div class="d-flex gap-2 flex-wrap">
-            <input type="url" id="scrape-url" class="form-control" style="flex:1; min-width: 300px;"
-                   placeholder="https://ingatlan.com/..." />
-            <button class="btn btn-primary" id="btn-scrape" onclick="scrapeProperty()">
-              🔍 <%= lang === 'en' ? 'Scrape' : 'Beolvasás' %>
-            </button>
-            <button class="btn btn-accent" id="btn-scrape-demo" onclick="scrapeDemoProperty()">
-              🎭 Demo
-            </button>
+        <div class="modal__body">
+          <p class="text-muted mb-3"><%= lang === 'en' ? 'Paste an ingatlan.com listing URL, or upload a browser-saved HTML page. Saved pages also load every gallery image and keep the thumbnail/full-size pair.' : 'Illessz be egy ingatlan.com hirdetés URL-t, vagy tölts fel böngészőből mentett HTML-oldalt. A mentett oldalból a teljes galéria betöltődik, kis- és nagyfelbontású párban.' %></p>
+          <div class="form-group">
+            <label class="form-label">URL</label>
+            <div class="d-flex gap-2 flex-wrap">
+              <input type="url" id="scrape-url" class="form-control" style="flex:1; min-width: 240px;" placeholder="https://ingatlan.com/..." />
+              <button class="btn btn-primary" id="btn-scrape" onclick="scrapeProperty()">🔍 <%= lang === 'en' ? 'Import' : 'Beolvasás' %></button>
+              <button class="btn btn-accent" id="btn-scrape-demo" onclick="scrapeDemoProperty()">🎭 Demo</button>
+            </div>
           </div>
-          <div class="d-flex gap-2 flex-wrap mt-3">
+          <div class="form-group">
+            <label class="form-label"><%= lang === 'en' ? 'Saved HTML page' : 'Mentett HTML-oldal' %></label>
             <input type="file" id="scrape-html" class="form-control" accept=".html,.htm,text/html" aria-label="<%= lang === 'en' ? 'Saved listing HTML' : 'Mentett hirdetés HTML-fájl' %>" />
-            <button class="btn btn-secondary" id="btn-import-html" onclick="importListingHtml()">
-              <%= lang === 'en' ? 'Import saved page' : 'Mentett oldal importálása' %>
-            </button>
+            <button class="btn btn-secondary mt-2" id="btn-import-html" onclick="importListingHtml()"><%= lang === 'en' ? 'Import saved page' : 'Mentett oldal importálása' %></button>
+            <p class="text-muted text-xs mt-1"><%= lang === 'en' ? 'The URL is optional; if present it is shown on the property details.' : 'Az URL nem kötelező; ha megadod, megjelenik az ingatlan részleteinél.' %></p>
           </div>
-          <p class="text-muted mt-2"><%= lang === 'en' ? 'If the listing opens in your browser but direct scraping is blocked, save the page as HTML and import it here. The URL is optional and will be shown in the property details when provided.' : 'Ha a hirdetés megnyílik a böngészőben, de a közvetlen beolvasás le van tiltva, mentsd az oldalt HTML-fájlként, majd importáld itt. Az URL megadása nem kötelező; ha kitöltöd, megjelenik az ingatlan részleteinél.' %></p>
           <div id="scrape-status" class="mt-3" style="display:none;"></div>
         </div>
       </div>
-    </section>
+    </div>
 
-    <!-- City Search Section -->
-    <section class="pf-section" id="city-search">
-      <div class="card pf-card">
-        <div class="card__header">
-          <h3 class="card__title">🏙️ <%= lang === 'en' ? 'City Market Analysis' : 'Városi piacelemzés' %></h3>
+    <!-- City modal -->
+    <div class="modal-overlay" id="city-modal">
+      <div class="modal">
+        <div class="modal__header">
+          <h3 class="modal__title">🏙️ <%= lang === 'en' ? 'City market analysis' : 'Városi piacelemzés' %></h3>
+          <button class="modal__close" type="button" onclick="closePropertyModal('city-modal')">&times;</button>
         </div>
-        <div class="card__body">
-          <p class="text-muted mb-3"><%= lang === 'en' ? 'Search property prices or find city background information.' : 'Keress ingatlanárakat vagy városi háttérinformációkat.' %></p>
+        <div class="modal__body">
+          <p class="text-muted mb-3"><%= lang === 'en' ? 'Search listings or collect city background information.' : 'Keress ingatlanárakat vagy gyűjts városi háttérinformációkat.' %></p>
+          <div class="form-group">
+            <label class="form-label"><%= lang === 'en' ? 'City' : 'Város' %></label>
+            <div class="d-flex gap-2 flex-wrap">
+              <input type="text" id="city-name" class="form-control" style="flex:1; min-width: 220px;" placeholder="<%= lang === 'en' ? 'e.g. Budapest, Debrecen...' : 'pl. Budapest, Debrecen...' %>" />
+              <button class="btn btn-primary" id="btn-city-search" onclick="searchCityListings()">🔎 <%= lang === 'en' ? 'Search' : 'Keresés' %></button>
+            </div>
+          </div>
           <div class="d-flex gap-2 flex-wrap">
-            <input type="text" id="city-name" class="form-control" style="flex:1; min-width: 200px;"
-                   placeholder="<%= lang === 'en' ? 'e.g. Budapest, Debrecen...' : 'pl. Budapest, Debrecen...' %>" />
-            <button class="btn btn-primary" id="btn-city-search" onclick="searchCityListings()">
-              🔎 <%= lang === 'en' ? 'Search' : 'Keresés' %>
-            </button>
-            <button class="btn btn-secondary" id="btn-city-info" onclick="searchCityInfo()">
-              🌐 <%= lang === 'en' ? 'Find City Info' : 'Városi adatok keresése' %>
-            </button>
-            <button class="btn btn-accent" id="btn-city-demo" onclick="searchCityDemo()">
-              🎭 Demo
-            </button>
+            <button class="btn btn-secondary" id="btn-city-info" onclick="searchCityInfo()">🌐 <%= lang === 'en' ? 'Find city info' : 'Városi adatok keresése' %></button>
+            <button class="btn btn-accent" id="btn-city-demo" onclick="searchCityDemo()">🎭 Demo</button>
           </div>
           <div id="city-results" class="mt-3" style="display:none;"></div>
         </div>
       </div>
-    </section>
+    </div>
 
     <!-- Scraped Properties -->
     <% if (properties.length > 0) { %>
-    <section class="pf-section">
+    <section class="pf-section" id="scraped-properties">
       <div class="d-flex justify-between items-center mb-4">
         <h2>🏡 <%= lang === 'en' ? 'Scraped Properties' : 'Beolvasott ingatlanok' %> (<%= properties.length %>)</h2>
         <button class="btn btn-accent" onclick="openReportModal()">
@@ -87,14 +123,18 @@
       <div class="grid grid-3">
         <% properties.forEach(function(prop) { %>
           <% var imgs = []; try { imgs = JSON.parse(prop.image_urls || '[]'); } catch(e) {} %>
+          <% var scraped = {}; try { scraped = JSON.parse(prop.scraped_data || '{}'); } catch(e) {} %>
+          <% var variants = Array.isArray(scraped.imageVariants) ? scraped.imageVariants : []; %>
+          <% var thumb = (variants[0] && variants[0].thumb) || imgs[0]; %>
+          <% var imageCount = variants.length || imgs.length; %>
           <div class="card card--house pf-property-card animate-slide-up">
-            <% if (imgs.length > 0) { %>
+            <% if (thumb) { %>
               <div class="pf-property-card__image">
                 <a class="pf-property-card__image-link" href="/property-finder/property/<%= prop.id %>" aria-label="<%= lang === 'en' ? 'View property details' : 'Ingatlan részleteinek megtekintése' %>">
-                  <img src="<%= imgs[0] %>" alt="<%= prop.title %>" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=400'" />
+                  <img src="<%= thumb %>" alt="<%= prop.title %>" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=400'" />
                 </a>
-                <% if (imgs.length > 1) { %>
-                  <span class="pf-property-card__badge">📷 <%= imgs.length %></span>
+                <% if (imageCount > 1) { %>
+                  <span class="pf-property-card__badge">📷 <%= imageCount %></span>
                 <% } %>
               </div>
             <% } %>
@@ -149,7 +189,7 @@
 
     <!-- Reports -->
     <% if (reports.length > 0) { %>
-    <section class="pf-section">
+    <section class="pf-section" id="reports">
       <h2 class="mb-4">📄 <%= lang === 'en' ? 'Reports' : 'Jelentések' %></h2>
       <div class="grid grid-3">
         <% reports.forEach(function(report) { %>
@@ -199,6 +239,27 @@
 <%- include('partials/scripts') %>
 <script>
 var langEn = '<%= lang %>' === 'en';
+
+function openPropertyModal(id) {
+  var modal = document.getElementById(id);
+  if (modal) modal.classList.add('is-active');
+}
+
+function closePropertyModal(id) {
+  var modal = document.getElementById(id);
+  if (modal) modal.classList.remove('is-active');
+}
+
+function scrollToSection(id) {
+  var section = document.getElementById(id);
+  if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.querySelectorAll('.modal-overlay').forEach(function(overlay) {
+  overlay.addEventListener('click', function(event) {
+    if (event.target === overlay) overlay.classList.remove('is-active');
+  });
+});
 
 async function scrapeProperty() {
   var url = document.getElementById('scrape-url').value.trim();

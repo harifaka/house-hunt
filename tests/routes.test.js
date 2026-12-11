@@ -166,6 +166,36 @@ describe('Property Finder Routes', () => {
     expect(second.body.property.title).toBe('Second title');
   });
 
+  test('uploads multiple house images and edits their captions', async () => {
+    const db = await getDb();
+    const houseId = crypto.randomUUID();
+    await db.prepare('INSERT INTO houses (id, name) VALUES (?, ?)').run(houseId, 'Upload Test House');
+    const png = Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,0x00,0x00,0x00,0x0d]);
+    const res = await request(app)
+      .post(`/houses/${houseId}/upload-image`)
+      .field('caption', 'first caption')
+      .attach('images', png, { filename: 'one.png', contentType: 'image/png' })
+      .attach('images', png, { filename: 'two.png', contentType: 'image/png' });
+    expect(res.status).toBe(200);
+    expect(res.body.count).toBe(2);
+    expect(res.body.images).toHaveLength(2);
+
+    try {
+      const rows = await db.prepare('SELECT id, caption FROM house_images WHERE house_id = ? ORDER BY created_at DESC LIMIT 2').all(houseId);
+      expect(rows).toHaveLength(2);
+      expect(rows[0].caption).toBe('first caption');
+      const edit = await request(app)
+        .post(`/houses/${houseId}/images/${rows[0].id}/caption`)
+        .send({ caption: 'edited caption' });
+      expect(edit.status).toBe(200);
+      const updated = await db.prepare('SELECT caption FROM house_images WHERE id = ?').get(rows[0].id);
+      expect(updated.caption).toBe('edited caption');
+    } finally {
+      await db.prepare('DELETE FROM houses WHERE id = ?').run(houseId);
+      await db.close();
+    }
+  });
+
   test('POST /property-finder/property/:id/add-to-houses copies a listing for review', async () => {
     const db = await getDb();
     const propertyId = crypto.randomUUID();

@@ -413,6 +413,7 @@ const SCHEMA_SQL = `
     id TEXT PRIMARY KEY,
     house_id TEXT NOT NULL,
     filename TEXT NOT NULL,
+    thumb_filename TEXT,
     caption TEXT,
     sort_order INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now')),
@@ -533,6 +534,10 @@ async function initDb() {
   }
   if (!houseColumns.includes('ai_vision_notes')) {
     await db.exec('ALTER TABLE houses ADD COLUMN ai_vision_notes TEXT');
+  }
+  const houseImageColumns = (await getTableColumns(db, 'house_images')).map(column => column.name);
+  if (!houseImageColumns.includes('thumb_filename')) {
+    await db.exec('ALTER TABLE house_images ADD COLUMN thumb_filename TEXT');
   }
 
   const settings = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');

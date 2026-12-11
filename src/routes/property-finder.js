@@ -8,7 +8,7 @@ const PDFDocument = require('pdfkit');
 const cheerio = require('cheerio');
 const { getDb } = require('../database');
 const { scrapeProperty, extractProperty, searchCity, calculatePriceStats } = require('../scraper');
-const { ingestImageUrls } = require('../image-ingest');
+const { ingestImageVariants } = require('../image-ingest');
 const { getImageBlob } = require('../image-service');
 const { callLLM, getAIConfig } = require('../ai-service');
 
@@ -108,6 +108,7 @@ async function saveScrapedProperty(db, data, existingId = null) {
     parameters: data.parameters,
     structuredData: data.structuredData,
     imageSources: data.imageSources || [],
+    imageVariants: data.imageVariants || [],
     imageCount: Array.isArray(data.imageUrls) ? data.imageUrls.length : 0,
     imageIngestedAt: data.imageIngestedAt || null
   });
@@ -170,6 +171,9 @@ router.get('/property/:id', async (req, res) => {
     property.imageUrls = safeJsonParse(property.image_urls, []);
     property.scrapedData = safeJsonParse(property.scraped_data, {});
     property.llmAnalysis = safeJsonParse(property.llm_analysis, null);
+    property.imageVariants = Array.isArray(property.scrapedData.imageVariants) && property.scrapedData.imageVariants.length > 0
+      ? property.scrapedData.imageVariants
+      : property.imageUrls.map((imageUrl) => ({ key: imageUrl, thumb: imageUrl, full: imageUrl, caption: '' }));
 
     // Get city info if available
     let cityInfo = null;
@@ -215,24 +219,46 @@ async function addPropertyToHouses(req, res) {
     }
 
     const propertyImages = safeJsonParse(property.image_urls, []);
-    const currentImages = await db.prepare('SELECT filename FROM house_images WHERE house_id = ?').all(houseId);
-    const currentImageUrls = new Set(currentImages.map(image => image.filename));
-    const imageUrls = [...new Set((Array.isArray(propertyImages) ? propertyImages : []).filter(imageUrl => {
-      if (typeof imageUrl !== 'string') return false;
-      if (/^\/images\/[A-Za-z0-9-]+$/.test(imageUrl) || imageUrl.startsWith('db:')) return true;
+    const scrapedData = safeJsonParse(property.scraped_data, {});
+    const usableImageUrl = (value) => {
+      if (typeof value !== 'string') return false;
+      if (/^\/images\/[A-Za-z0-9-]+$/.test(value) || value.startsWith('db:')) return true;
       try {
-        const parsedUrl = new URL(imageUrl);
+        const parsedUrl = new URL(value);
         return ['http:', 'https:'].includes(parsedUrl.protocol)
           && !['ingatlan.com', 'www.ingatlan.com'].includes(parsedUrl.hostname);
       } catch {
         return false;
       }
-    }))];
-    for (const [sortOrder, imageUrl] of imageUrls.entries()) {
-      if (currentImageUrls.has(imageUrl)) continue;
+    };
+    const sourceVariants = Array.isArray(scrapedData.imageVariants) && scrapedData.imageVariants.length > 0
+      ? scrapedData.imageVariants
+      : (Array.isArray(propertyImages) ? propertyImages : []).map((imageUrl) => ({
+        key: imageUrl,
+        thumb: imageUrl,
+        full: imageUrl,
+        caption: ''
+      }));
+    const variants = [];
+    const seenFull = new Set();
+    for (const variant of sourceVariants) {
+      const full = variant && variant.full;
+      if (!usableImageUrl(full) || seenFull.has(full)) continue;
+      seenFull.add(full);
+      variants.push({
+        full,
+        thumb: usableImageUrl(variant.thumb) ? variant.thumb : full,
+        caption: variant.caption || null
+      });
+    }
+
+    const currentImages = await db.prepare('SELECT filename FROM house_images WHERE house_id = ?').all(houseId);
+    const currentImageUrls = new Set(currentImages.map(image => image.filename));
+    for (const [sortOrder, variant] of variants.entries()) {
+      if (currentImageUrls.has(variant.full)) continue;
       await db.prepare(
-        'INSERT INTO house_images (id, house_id, filename, caption, sort_order) VALUES (?, ?, ?, ?, ?)'
-      ).run(crypto.randomUUID(), houseId, imageUrl, null, sortOrder);
+        'INSERT INTO house_images (id, house_id, filename, thumb_filename, caption, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(crypto.randomUUID(), houseId, variant.full, variant.thumb, variant.caption, sortOrder);
     }
 
     res.redirect('/houses/' + houseId);
@@ -307,12 +333,14 @@ router.post('/scrape', async (req, res) => {
     }
 
     const data = await scrapeProperty(url);
-    const ingestion = await ingestImageUrls(data.imageUrls, {
+    const variants = data.imageVariants || data.imageUrls.map((imageUrl) => ({ key: imageUrl, thumb: imageUrl, full: imageUrl, caption: '' }));
+    const ingestion = await ingestImageVariants(variants, {
       referer: data.url || url,
       maxImages: 60,
-      budgetMs: 30000
+      budgetMs: 45000
     });
     data.imageUrls = ingestion.urls;
+    data.imageVariants = ingestion.variants;
     data.imageSources = ingestion.results;
     data.imageIngestedAt = new Date().toISOString();
     const property = await saveScrapedProperty(db, data);
@@ -366,12 +394,14 @@ router.post('/scrape-html', (req, res, next) => {
     }
     html = html.replace(/^\uFEFF/, '');
     const data = extractProperty(html, url);
-    const ingestion = await ingestImageUrls(data.imageUrls, {
+    const variants = data.imageVariants || data.imageUrls.map((imageUrl) => ({ key: imageUrl, thumb: imageUrl, full: imageUrl, caption: '' }));
+    const ingestion = await ingestImageVariants(variants, {
       referer: data.url || url || 'https://ingatlan.com/',
       maxImages: 60,
-      budgetMs: 30000
+      budgetMs: 45000
     });
     data.imageUrls = ingestion.urls;
+    data.imageVariants = ingestion.variants;
     data.imageSources = ingestion.results;
     data.imageIngestedAt = new Date().toISOString();
     const existing = await findExistingScrapedProperty(db, data);
@@ -672,6 +702,8 @@ router.get('/report/:id/pdf', async (req, res) => {
     properties.forEach(p => {
       p.imageUrls = safeJsonParse(p.image_urls, []);
       p.llmAnalysis = safeJsonParse(p.llm_analysis, null);
+      const scraped = safeJsonParse(p.scraped_data, {});
+      p.imageVariants = Array.isArray(scraped.imageVariants) ? scraped.imageVariants : [];
     });
     properties.sort((a, b) => propertyIds.indexOf(a.id) - propertyIds.indexOf(b.id));
 
@@ -944,23 +976,35 @@ router.post('/property/:id/refresh-images', async (req, res) => {
 
     const storedImages = safeJsonParse(property.image_urls, []);
     const scrapedData = safeJsonParse(property.scraped_data, {});
-    const sourceImages = (Array.isArray(scrapedData.imageSources) ? scrapedData.imageSources : [])
-      .map(entry => entry && entry.source)
-      .filter(value => typeof value === 'string' && /^https?:\/\//i.test(value));
-    const candidates = [...new Set([...sourceImages, ...storedImages.filter(value => typeof value === 'string' && /^https?:\/\//i.test(value))])];
+    const sourceVariants = (Array.isArray(scrapedData.imageSources) ? scrapedData.imageSources : [])
+      .map((entry) => ({
+        key: entry.key || entry.fullSource || entry.source,
+        thumb: entry.thumbSource || entry.source,
+        full: entry.fullSource || entry.source,
+        caption: entry.caption || ''
+      }))
+      .filter((variant) => typeof variant.full === 'string' && /^https?:\/\//i.test(variant.full));
+    const fallbackUrls = [...new Set([
+      ...sourceVariants.map((variant) => variant.full),
+      ...storedImages.filter((value) => typeof value === 'string' && /^https?:\/\//i.test(value))
+    ])];
+    const variants = sourceVariants.length > 0
+      ? sourceVariants
+      : fallbackUrls.map((imageUrl) => ({ key: imageUrl, thumb: imageUrl, full: imageUrl, caption: '' }));
 
-    if (candidates.length === 0) {
+    if (variants.length === 0) {
       return res.status(400).json({ error: 'No source image URLs available to refresh' });
     }
 
-    const ingestion = await ingestImageUrls(candidates, {
+    const ingestion = await ingestImageVariants(variants, {
       referer: property.url || 'https://ingatlan.com/',
       maxImages: 60,
-      budgetMs: 30000
+      budgetMs: 45000
     });
     const nextData = {
       ...scrapedData,
       imageSources: ingestion.results,
+      imageVariants: ingestion.variants,
       imageCount: ingestion.urls.length,
       imageIngestedAt: new Date().toISOString()
     };
@@ -1013,7 +1057,11 @@ function safePdfFilename(value) {
 }
 
 async function loadReportThumbnail(property) {
-  const imageUrl = (property.imageUrls || []).find(
+  const candidates = [
+    ...(Array.isArray(property.imageVariants) ? property.imageVariants.map((variant) => variant && variant.thumb) : []),
+    ...(Array.isArray(property.imageUrls) ? property.imageUrls : [])
+  ];
+  const imageUrl = candidates.find(
     (url) => typeof url === 'string' && /^\/images\/[A-Za-z0-9-]+$/.test(url)
   );
   if (!imageUrl) return null;

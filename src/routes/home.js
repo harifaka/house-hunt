@@ -149,9 +149,12 @@ router.post('/houses/:id/delete', async (req, res) => {
   }
 });
 
-// POST /houses/:id/upload-image — Upload image to house
+// POST /houses/:id/upload-image — Upload one or more images to a house
 router.post('/houses/:id/upload-image', (req, res, next) => {
-  upload.single('image')(req, res, (err) => {
+  upload.fields([
+    { name: 'images', maxCount: 20 },
+    { name: 'image', maxCount: 1 }
+  ])(req, res, (err) => {
     if (err) return handleUploadError(err, req, res, next);
     next();
   });
@@ -160,19 +163,68 @@ router.post('/houses/:id/upload-image', (req, res, next) => {
   try {
     const house = await db.prepare('SELECT * FROM houses WHERE id = ?').get(req.params.id);
     if (!house) return res.status(404).json({ error: 'House not found' });
-    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
-    const stored = await storeImage(req.file);
-    const id = crypto.randomUUID();
+    const files = [
+      ...((req.files && req.files.images) || []),
+      ...((req.files && req.files.image) || [])
+    ];
+    if (files.length === 0) return res.status(400).json({ error: 'No file uploaded' });
+
+    const totalBytes = files.reduce((sum, file) => sum + Number(file.size || file.buffer.length), 0);
+    if (totalBytes > 50 * 1024 * 1024) {
+      return res.status(413).json({ error: 'The selected photos exceed the 50 MB total limit.' });
+    }
+
     const caption = req.body.caption || null;
-    await db.prepare(
-      'INSERT INTO house_images (id, house_id, filename, caption) VALUES (?, ?, ?, ?)'
-    ).run(id, house.id, stored.filename, caption);
-
+    const storedImages = [];
     const meta = { ip: req.ip, ua: (req.headers['user-agent'] || '').substring(0, 255) };
-    logger.imageUploaded(house.id, 'house', stored.filename, meta).catch(() => {});
 
-    res.json({ success: true, id, filename: stored.filename, url: stored.url, provider: stored.provider });
+    for (const file of files) {
+      const stored = await storeImage(file);
+      const id = crypto.randomUUID();
+      await db.prepare(
+        'INSERT INTO house_images (id, house_id, filename, thumb_filename, caption) VALUES (?, ?, ?, ?, ?)'
+      ).run(id, house.id, stored.filename, stored.filename, caption);
+      storedImages.push({
+        id,
+        filename: stored.filename,
+        thumbFilename: stored.filename,
+        url: stored.url,
+        provider: stored.provider
+      });
+      logger.imageUploaded(house.id, 'house', stored.filename, meta).catch(() => {});
+    }
+
+    const first = storedImages[0] || {};
+    res.json({
+      success: true,
+      count: storedImages.length,
+      images: storedImages,
+      id: first.id,
+      filename: first.filename,
+      url: first.url,
+      provider: first.provider
+    });
+  } finally {
+    await db.close();
+  }
+});
+
+// POST /houses/:id/images/:imageId/caption — Update an image caption
+router.post('/houses/:id/images/:imageId/caption', async (req, res) => {
+  const db = await getDb();
+  try {
+    const image = await db.prepare(
+      'SELECT id FROM house_images WHERE id = ? AND house_id = ?'
+    ).get(req.params.imageId, req.params.id);
+    if (!image) return res.status(404).json({ error: 'Image not found' });
+
+    const caption = typeof req.body.caption === 'string' ? req.body.caption.trim() : '';
+    await db.prepare(
+      'UPDATE house_images SET caption = ? WHERE id = ? AND house_id = ?'
+    ).run(caption || null, req.params.imageId, req.params.id);
+
+    res.json({ success: true, caption: caption || null });
   } finally {
     await db.close();
   }
@@ -204,7 +256,11 @@ router.get('/api/houses/:id/images', async (req, res) => {
   const db = await getDb();
   try {
     const images = await db.prepare('SELECT * FROM house_images WHERE house_id = ? ORDER BY sort_order, created_at').all(req.params.id);
-    res.json(images.map(image => ({ ...image, url: publicUrlFor(image.filename) })));
+    res.json(images.map(image => ({
+      ...image,
+      url: publicUrlFor(image.filename),
+      thumbUrl: publicUrlFor(image.thumb_filename || image.filename)
+    })));
   } finally {
     await db.close();
   }

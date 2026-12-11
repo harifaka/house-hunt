@@ -18,7 +18,7 @@ const { S3Client, PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/cl
 const { getDb } = require('./database');
 
 const ALLOWED_MIME_TYPES = /^image\/(jpeg|png|gif|webp|bmp|svg\+xml)$/;
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
 const DEFAULT_OBJECT_KEY_PREFIX = 'house-hunt/images';
 const DB_IMAGE_PREFIX = 'db:';
 
@@ -336,7 +336,7 @@ function objectKeyFrom(fileNameOrUrl, publicDomain) {
 function handleUploadError(err, req, res, next) {
   if (err) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(400).json({ error: 'File too large. Maximum size is 10 MB.' });
+      return res.status(400).json({ error: 'File too large. Maximum size is 50 MB.' });
     }
     if (err.message === 'Only image files are allowed') {
       return res.status(400).json({ error: err.message });

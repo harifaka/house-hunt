@@ -236,8 +236,157 @@ async function ingestImageUrls(input, options = {}) {
   return { urls, results: ordered, stored, failed, bytes };
 }
 
+/**
+ * Download and persist thumb/full image pairs. This is used for ingatlan.com
+ * gallery data, where the same photo appears at several resize sizes. The
+ * thumbnail is stored separately from the full-resolution image so mobile
+ * galleries can load the small one and the lightbox can open the large one.
+ */
+async function ingestImageVariants(input, options = {}) {
+  const sourceVariants = [];
+  const seen = new Set();
+  for (const variant of Array.isArray(input) ? input : []) {
+    const full = typeof variant?.full === 'string' ? variant.full.trim() : '';
+    const thumb = typeof variant?.thumb === 'string' ? variant.thumb.trim() : full;
+    if (!/^https?:\/\//i.test(full)) continue;
+    const key = String(variant.key || full);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    sourceVariants.push({
+      key,
+      thumb: /^https?:\/\//i.test(thumb) ? thumb : full,
+      full,
+      caption: String(variant.caption || '').trim()
+    });
+  }
+  const maxImages = Math.max(0, Number(options.maxImages || 60));
+  const list = sourceVariants.slice(0, maxImages);
+  if (list.length === 0) {
+    return { variants: [], urls: [], results: [], stored: 0, failed: 0, bytes: 0 };
+  }
+
+  const concurrency = Math.max(1, Math.min(Number(options.concurrency || 3), list.length));
+  const budgetMs = Number(options.budgetMs || 45000);
+  const maxBytes = Number(options.maxBytes || MAX_IMAGE_BYTES);
+  const maxTotalBytes = Number(options.maxTotalBytes || MAX_TOTAL_BYTES);
+  const deadline = Date.now() + budgetMs;
+  const dnsCache = new Map();
+  const results = new Array(list.length);
+  let cursor = 0;
+  let stored = 0;
+  let failed = 0;
+  let bytes = 0;
+
+  const downloadAndStore = async (url) => {
+    const image = await fetchImageBuffer(url, {
+      referer: options.referer,
+      timeoutMs: options.timeoutMs || 12000,
+      maxBytes,
+      dnsCache,
+      skipDnsCheck: options.skipDnsCheck === true
+    });
+    if (bytes + image.buffer.length > maxTotalBytes) {
+      throw new Error('total image byte budget exceeded');
+    }
+    bytes += image.buffer.length;
+    return storeImage({
+      buffer: image.buffer,
+      originalname: filenameFor(url, image.mimetype),
+      mimetype: image.mimetype,
+      size: image.buffer.length
+    });
+  };
+
+  const worker = async () => {
+    while (true) {
+      const index = cursor;
+      cursor += 1;
+      if (index >= list.length) return;
+      const variant = list[index];
+      if (Date.now() > deadline) {
+        failed += 1;
+        results[index] = {
+          key: variant.key,
+          thumb: variant.thumb,
+          full: variant.full,
+          caption: variant.caption,
+          ok: false,
+          error: 'time budget exceeded'
+        };
+        continue;
+      }
+      await sleep(60 + Math.floor(Math.random() * 180));
+
+      let thumbStored = null;
+      let fullStored = null;
+      let thumbError = null;
+      let fullError = null;
+
+      if (variant.thumb === variant.full) {
+        try {
+          fullStored = await downloadAndStore(variant.full);
+          thumbStored = fullStored;
+        } catch (error) {
+          fullError = error.message;
+        }
+      } else {
+        const [thumbResult, fullResult] = await Promise.allSettled([
+          downloadAndStore(variant.thumb),
+          downloadAndStore(variant.full)
+        ]);
+        if (thumbResult.status === 'fulfilled') thumbStored = thumbResult.value;
+        else thumbError = thumbResult.reason?.message || 'thumbnail download failed';
+        if (fullResult.status === 'fulfilled') fullStored = fullResult.value;
+        else fullError = fullResult.reason?.message || 'full image download failed';
+      }
+
+      if (thumbStored || fullStored) {
+        stored += (thumbStored ? 1 : 0) + (fullStored && fullStored !== thumbStored ? 1 : 0);
+        results[index] = {
+          key: variant.key,
+          thumb: (thumbStored || fullStored).url,
+          full: (fullStored || thumbStored).url,
+          caption: variant.caption,
+          thumbSource: variant.thumb,
+          fullSource: variant.full,
+          ok: true,
+          thumbProvider: thumbStored?.provider || null,
+          fullProvider: fullStored?.provider || null,
+          thumbBytes: thumbStored ? Number(thumbStored.size || 0) : 0,
+          fullBytes: fullStored ? Number(fullStored.size || 0) : 0
+        };
+      } else {
+        failed += 1;
+        results[index] = {
+          key: variant.key,
+          thumb: variant.thumb,
+          full: variant.full,
+          caption: variant.caption,
+          thumbSource: variant.thumb,
+          fullSource: variant.full,
+          ok: false,
+          error: [thumbError, fullError].filter(Boolean).join('; ') || 'download failed'
+        };
+      }
+    }
+  };
+
+  await Promise.all(Array.from({ length: concurrency }, () => worker()));
+
+  const ordered = results.filter(Boolean);
+  return {
+    variants: ordered.map(({ key, thumb, full, caption }) => ({ key, thumb, full, caption })),
+    urls: ordered.map((result) => result.full),
+    results: ordered,
+    stored,
+    failed,
+    bytes
+  };
+}
+
 module.exports = {
   ingestImageUrls,
+  ingestImageVariants,
   fetchImageBuffer,
   assertPublicUrl,
   isPrivateIp,

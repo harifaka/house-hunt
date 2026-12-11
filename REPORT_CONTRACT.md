@@ -37,7 +37,7 @@ build in both cases.
 | --- | --- | --- | --- | --- | --- | --- |
 | `lang` | query | string | no | `hu` | `hu` or `en` | lowercase two-letter code; session-backed |
 
-### 1.2 Route inventory (implemented: 83)
+### 1.2 Route inventory (implemented: 84)
 
 Legend: **P** = path parameter, **Q** = query parameter, **B** = body field.
 All page routes render EJS and are `GET` unless stated.
@@ -59,7 +59,8 @@ All page routes render EJS and are `GET` unless stated.
 | GET | `/houses/:id` | P `id`; Q `lang` | House detail HTML; missing house → `302 /houses` |
 | POST | `/houses/:id` | P `id`; same B as create | `302 /houses/:id` |
 | POST | `/houses/:id/delete` | P `id` | `302 /houses` |
-| POST | `/houses/:id/upload-image` | P `id`; multipart `image` (required), `caption` | `200 { success, id, filename, url, provider }`; `400` no file; `404` no house |
+| POST | `/houses/:id/upload-image` | P `id`; multipart `images` (up to 20, 50 MB total) or `image`, `caption` | `200 { success, count, images, id, filename, url, provider }`; `400` no file; `413` total >50 MB; `404` no house |
+| POST | `/houses/:id/images/:imageId/caption` | P `id`, `imageId`; B `caption` | `200 { success, caption }`; `404` image not in house |
 | POST | `/houses/:id/delete-image/:imageId` | P `id`, `imageId` | `302 /houses/:id` |
 | GET | `/api/houses/:id/images` | P `id` | `array<HouseImage>` with `url` |
 | GET | `/images/:id` | P `id` | Raw image/document bytes (`Content-Type`, immutable cache); `404` JSON when missing |
@@ -415,7 +416,7 @@ npm run contract:verify
 The verifier:
 
 1. Scans `app.js` mounts and `src/routes/*.js` for `router.get/post/put/delete`.
-2. Compares the actual 83 routes with `x-route-contract`.
+2. Compares the actual 84 routes with `x-route-contract`.
 3. Requires every `:path` parameter to be declared with a type and required flag.
 4. Requires every `req.query.*` key to be documented.
 5. Validates every `x-examples` entry against its `$defs` schema.
