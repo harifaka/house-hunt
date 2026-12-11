@@ -1,12 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 const multer = require('multer');
 const PDFDocument = require('pdfkit');
 const cheerio = require('cheerio');
 const { getDb } = require('../database');
 const { scrapeProperty, extractProperty, searchCity, calculatePriceStats } = require('../scraper');
 const { ingestImageUrls } = require('../image-ingest');
+const { getImageBlob } = require('../image-service');
 const { callLLM, getAIConfig } = require('../ai-service');
 
 const htmlUpload = multer({
@@ -670,6 +673,7 @@ router.get('/report/:id/pdf', async (req, res) => {
       p.imageUrls = safeJsonParse(p.image_urls, []);
       p.llmAnalysis = safeJsonParse(p.llm_analysis, null);
     });
+    properties.sort((a, b) => propertyIds.indexOf(a.id) - propertyIds.indexOf(b.id));
 
     let cityInfo = null;
     if (report.city_info_id) {
@@ -679,99 +683,246 @@ router.get('/report/:id/pdf', async (req, res) => {
 
     const reportData = safeJsonParse(report.report_data, {});
     const labels = lang === 'en'
-      ? { title: 'Property Comparison Report', city: 'City', price: 'Price', size: 'Size', rooms: 'Rooms', avg: 'Average Price', median: 'Median Price', analysis: 'Pre-Inspection Analysis', generated: 'Generated', location: 'Location', overview: 'Market Overview', properties: 'Properties', population: 'Population', security: 'Security', infrastructure: 'Infrastructure', mayor: 'Mayor', generalInfo: 'General Info' }
-      : { title: 'Ingatlan összehasonlító jelentés', city: 'Város', price: 'Ár', size: 'Méret', rooms: 'Szobák', avg: 'Átlagár', median: 'Medián ár', analysis: 'Előzetes szemle elemzés', generated: 'Generálva', location: 'Helyszín', overview: 'Piaci áttekintés', properties: 'Ingatlanok', population: 'Lakosság', security: 'Biztonság', infrastructure: 'Infrastruktúra', mayor: 'Polgármester', generalInfo: 'Általános információ' };
+      ? { title: 'Property Comparison Report', city: 'City', price: 'Price', size: 'Size', rooms: 'Rooms', avg: 'Average Price', median: 'Median Price', analysis: 'Pre-Inspection Analysis', generated: 'Generated', location: 'Location', overview: 'Market Overview', properties: 'Properties', population: 'Population', security: 'Security', infrastructure: 'Infrastructure', mayor: 'Mayor', generalInfo: 'General Info', comparison: 'Property comparison', property: 'Property', pricePerSqm: 'Price/m²', condition: 'Condition', score: 'Score', tableNote: 'Price/m² is calculated from the asking price and floor area.', range: 'Range', facts: 'Key facts', description: 'Description', pros: 'Advantages', cons: 'Concerns', estimatedValue: 'Estimated value' }
+      : { title: 'Ingatlan összehasonlító jelentés', city: 'Város', price: 'Ár', size: 'Méret', rooms: 'Szobák', avg: 'Átlagár', median: 'Medián ár', analysis: 'Előzetes szemle elemzés', generated: 'Generálva', location: 'Helyszín', overview: 'Piaci áttekintés', properties: 'Ingatlanok', population: 'Lakosság', security: 'Biztonság', infrastructure: 'Infrastruktúra', mayor: 'Polgármester', generalInfo: 'Általános információ', comparison: 'Ingatlan összehasonlítás', property: 'Ingatlan', pricePerSqm: 'Ár/m²', condition: 'Állapot', score: 'Pont', tableNote: 'Az ár/m² a kért ár és az alapterület alapján számított érték.', range: 'Tartomány', facts: 'Fő adatok', description: 'Leírás', pros: 'Előnyök', cons: 'Hátrányok', estimatedValue: 'Becsült érték' };
 
-    const doc = new PDFDocument({ size: 'A4', margin: 50, bufferPages: true });
-    const filename = (report.title || 'report').replace(/[^a-zA-Z0-9_-]/g, '_');
+    const mainFontPath = path.join(__dirname, '../../fonts/NotoSans-Regular.ttf');
+    const boldFontPath = path.join(__dirname, '../../fonts/NotoSans-Bold.ttf');
+    const hasCustomFont = fs.existsSync(mainFontPath);
+    const filename = safePdfFilename(report.title || 'report');
+
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 50,
+      bufferPages: true,
+      info: { Title: report.title || labels.title, Author: 'House Hunt' }
+    });
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}.pdf"`);
     doc.pipe(res);
 
-    // Title page
-    doc.fontSize(28).text(labels.title, { align: 'center' });
-    doc.moveDown(1);
-    doc.fontSize(20).text(report.title, { align: 'center' });
-    doc.moveDown(0.5);
-    if (report.city) {
-      doc.fontSize(14).text(`${labels.city}: ${report.city}`, { align: 'center' });
+    if (hasCustomFont) {
+      doc.registerFont('main', mainFontPath);
+      doc.registerFont('bold', boldFontPath);
     }
-    doc.moveDown(0.5);
-    doc.fontSize(12).text(`${labels.generated}: ${new Date().toLocaleDateString(lang === 'en' ? 'en-US' : 'hu-HU')}`, { align: 'center' });
-    doc.moveDown(1);
-    doc.fontSize(12).text(`${labels.properties}: ${properties.length}`, { align: 'center' });
+    const mainFont = hasCustomFont ? 'main' : 'Helvetica';
+    const boldFont = hasCustomFont ? 'bold' : 'Helvetica-Bold';
+    doc.font(mainFont);
 
-    // City info section
+    const accent = '#1a237e';
+    const muted = '#616161';
+    const border = '#dfe3ee';
+    const soft = '#f5f7fb';
+    const pageWidth = 495;
+    const money = (value) => `${Number(value || 0).toLocaleString('hu-HU')} Ft`;
+    const pricePerSqm = (prop) => (prop.price && prop.size_sqm ? Math.round(prop.price / prop.size_sqm) : null);
+    const conditionOf = (prop) => (prop.llmAnalysis && prop.llmAnalysis.condition) || '—';
+    const scoreOf = (prop) => {
+      const score = prop.llmAnalysis && prop.llmAnalysis.investmentScore;
+      return score !== undefined && score !== null ? `${score}/10` : '—';
+    };
+
+    // Cover header
+    doc.rect(0, 0, 595.28, 142).fill(accent);
+    doc.fillColor('#ffffff').font(boldFont).fontSize(24)
+      .text(labels.title, 50, 44, { width: pageWidth });
+    doc.font(mainFont).fontSize(11).fillColor('#c5cae9')
+      .text(report.title || '', 50, 80, { width: pageWidth, height: 30, ellipsis: true });
+    doc.fontSize(9).fillColor('#c5cae9')
+      .text(`${labels.generated}: ${new Date().toLocaleDateString(lang === 'en' ? 'en-US' : 'hu-HU')}   |   ${labels.properties}: ${properties.length}`, 50, 112, { width: pageWidth });
+    doc.fillColor('#000000');
+
+    // Summary cards
+    const stats = reportData.priceStats || {};
+    let cursorY = 172;
+    doc.fillColor(accent).font(boldFont).fontSize(15).text(labels.overview, 50, cursorY);
+    cursorY += 24;
+    const cards = [
+      { label: labels.properties, value: String(properties.length) },
+      { label: labels.avg, value: money(stats.avg) },
+      { label: labels.median, value: money(stats.median) },
+      { label: labels.range, value: `${money(stats.min)} – ${money(stats.max)}` }
+    ];
+    const cardWidth = (pageWidth - 30) / 4;
+    cards.forEach((card, index) => {
+      const x = 50 + index * (cardWidth + 10);
+      doc.roundedRect(x, cursorY, cardWidth, 62, 6).fill(soft);
+      doc.fillColor(accent).font(boldFont).fontSize(index === 3 ? 8.5 : 12)
+        .text(card.value, x + 6, cursorY + 14, { width: cardWidth - 12, align: 'center', height: 18, ellipsis: true });
+      doc.fillColor(muted).font(mainFont).fontSize(7)
+        .text(card.label, x + 6, cursorY + 42, { width: cardWidth - 12, align: 'center' });
+    });
+    cursorY += 86;
+
+    // City context (compact)
     if (cityInfo) {
-      doc.addPage();
-      doc.fontSize(20).text(`${report.city || cityInfo.city_name} — ${labels.overview}`, { underline: true });
-      doc.moveDown(1);
-
-      if (cityInfo.population) doc.fontSize(12).text(`${labels.population}: ${Number(cityInfo.population).toLocaleString()}`);
-      if (cityInfo.gdp_info) doc.text(`GDP: ${cityInfo.gdp_info}`);
-      if (cityInfo.security_info) doc.text(`${labels.security}: ${cityInfo.security_info}`);
-      if (cityInfo.infrastructure) doc.text(`${labels.infrastructure}: ${cityInfo.infrastructure}`);
-      if (cityInfo.current_mayor) doc.text(`${labels.mayor}: ${cityInfo.current_mayor}`);
-      if (cityInfo.general_info) {
-        doc.moveDown(0.5);
-        doc.text(`${labels.generalInfo}: ${cityInfo.general_info}`);
-      }
-
-      doc.moveDown(1);
-      if (reportData.priceStats) {
-        doc.fontSize(14).text(labels.overview, { underline: true });
-        doc.fontSize(12);
-        doc.text(`${labels.avg}: ${Number(reportData.priceStats.avg || 0).toLocaleString()} Ft`);
-        doc.text(`${labels.median}: ${Number(reportData.priceStats.median || 0).toLocaleString()} Ft`);
-        doc.text(`Min: ${Number(reportData.priceStats.min || 0).toLocaleString()} Ft`);
-        doc.text(`Max: ${Number(reportData.priceStats.max || 0).toLocaleString()} Ft`);
+      const lines = [
+        cityInfo.population ? `${labels.population}: ${Number(cityInfo.population).toLocaleString('hu-HU')}` : null,
+        cityInfo.security_info ? `${labels.security}: ${cityInfo.security_info}` : null,
+        cityInfo.infrastructure ? `${labels.infrastructure}: ${cityInfo.infrastructure}` : null,
+        cityInfo.current_mayor ? `${labels.mayor}: ${cityInfo.current_mayor}` : null,
+        cityInfo.general_info ? `${labels.generalInfo}: ${cityInfo.general_info}` : null
+      ].filter(Boolean);
+      if (lines.length > 0) {
+        if (cursorY > 520) { doc.addPage(); cursorY = 50; }
+        doc.roundedRect(50, cursorY, pageWidth, Math.min(96, 20 + lines.length * 12), 6).fill('#fafafa');
+        doc.fillColor(accent).font(boldFont).fontSize(10)
+          .text(`${report.city || cityInfo.city_name || ''} — ${labels.overview}`, 60, cursorY + 8, { width: pageWidth - 20 });
+        doc.fillColor('#333333').font(mainFont).fontSize(7.5)
+          .text(lines.join('\n'), 60, cursorY + 24, { width: pageWidth - 20, height: 64, ellipsis: true, lineGap: 2 });
+        cursorY += Math.min(110, 34 + lines.length * 12);
       }
     }
 
-    // Property pages
-    for (const prop of properties) {
-      doc.addPage();
-      doc.fontSize(18).text(prop.title || 'Property', { underline: true });
-      doc.moveDown(0.5);
-      doc.fontSize(12);
-      if (prop.price) doc.text(`${labels.price}: ${Number(prop.price).toLocaleString()} Ft`);
-      if (prop.location) doc.text(`${labels.location}: ${prop.location}`);
-      if (prop.size_sqm) doc.text(`${labels.size}: ${prop.size_sqm} m²`);
-      if (prop.rooms) doc.text(`${labels.rooms}: ${prop.rooms}`);
-      if (prop.description) {
-        doc.moveDown(0.5);
-        doc.fontSize(10).text(prop.description.substring(0, 500));
-      }
+    // Comparison table
+    if (cursorY > 520) { doc.addPage(); cursorY = 50; }
+    doc.fillColor(accent).font(boldFont).fontSize(15).text(labels.comparison, 50, cursorY);
+    cursorY += 26;
+    doc.strokeColor(accent).lineWidth(1.4).moveTo(50, cursorY).lineTo(545, cursorY).stroke();
+    cursorY += 10;
 
-      // LLM Analysis
+    const columns = [
+      { key: 'property', label: labels.property, width: 150, align: 'left' },
+      { key: 'price', label: labels.price, width: 72, align: 'right' },
+      { key: 'size', label: labels.size, width: 48, align: 'right' },
+      { key: 'rooms', label: labels.rooms, width: 42, align: 'right' },
+      { key: 'ppm', label: labels.pricePerSqm, width: 72, align: 'right' },
+      { key: 'condition', label: labels.condition, width: 65, align: 'left' },
+      { key: 'score', label: labels.score, width: 46, align: 'right' }
+    ];
+
+    const drawTableHeader = () => {
+      doc.rect(50, cursorY, pageWidth, 22).fill(accent);
+      let x = 50;
+      for (const column of columns) {
+        doc.fillColor('#ffffff').font(boldFont).fontSize(7.5)
+          .text(column.label, x + 4, cursorY + 7, { width: column.width - 8, align: column.align, height: 10, ellipsis: true });
+        x += column.width;
+      }
+      cursorY += 22;
+    };
+
+    const drawTableRow = (property, index) => {
+      const rowHeight = 46;
+      if (cursorY + rowHeight > 750) {
+        doc.addPage();
+        cursorY = 50;
+        drawTableHeader();
+      }
+      if (index % 2 === 0) doc.rect(50, cursorY, pageWidth, rowHeight).fill('#fafafa');
+      const values = {
+        property: { main: property.title || labels.property, sub: property.location || '' },
+        price: { main: money(property.price) },
+        size: { main: property.size_sqm ? `${Number(property.size_sqm).toLocaleString('hu-HU')} m²` : '—' },
+        rooms: { main: property.rooms ? String(property.rooms) : '—' },
+        ppm: { main: pricePerSqm(property) ? money(pricePerSqm(property)) : '—' },
+        condition: { main: conditionOf(property) },
+        score: { main: scoreOf(property) }
+      };
+      let x = 50;
+      for (const column of columns) {
+        const value = values[column.key];
+        doc.fillColor('#212121').font(column.key === 'property' ? boldFont : mainFont).fontSize(column.key === 'property' ? 8.5 : 7.5)
+          .text(value.main, x + 4, cursorY + 6, { width: column.width - 8, align: column.align, height: 12, ellipsis: true });
+        if (value.sub) {
+          doc.fillColor(muted).font(mainFont).fontSize(6.5)
+            .text(value.sub, x + 4, cursorY + 21, { width: column.width - 8, height: 18, ellipsis: true });
+        }
+        x += column.width;
+      }
+      doc.strokeColor(border).lineWidth(0.4).moveTo(50, cursorY + rowHeight).lineTo(545, cursorY + rowHeight).stroke();
+      cursorY += rowHeight;
+    };
+
+    drawTableHeader();
+    properties.forEach(drawTableRow);
+    cursorY += 8;
+    doc.fillColor(muted).font(mainFont).fontSize(7)
+      .text(labels.tableNote, 50, cursorY, { width: pageWidth });
+
+    // Detailed pages
+    for (const [index, prop] of properties.entries()) {
+      doc.addPage();
+      doc.rect(0, 0, 595.28, 72).fill(accent);
+      doc.fillColor('#ffffff').font(boldFont).fontSize(16)
+        .text(prop.title || `${labels.property} ${index + 1}`, 50, 22, { width: pageWidth, height: 22, ellipsis: true });
+      doc.fillColor('#c5cae9').font(mainFont).fontSize(9)
+        .text(prop.location || '', 50, 48, { width: pageWidth, height: 14, ellipsis: true });
+      doc.fillColor('#000000');
+
+      let y = 92;
+      const firstImage = await loadReportThumbnail(prop);
+      if (firstImage) {
+        try {
+          doc.image(firstImage, 50, y, { fit: [150, 105], align: 'left', valign: 'top' });
+          y = 92;
+        } catch {
+          // Ignore an image that PDFKit cannot decode.
+        }
+      }
+      const factsX = firstImage ? 218 : 50;
+      const factsWidth = firstImage ? 327 : pageWidth;
+      doc.fillColor(accent).font(boldFont).fontSize(12).text(labels.facts, factsX, y);
+      y += 18;
+      const facts = [
+        `${labels.price}: ${money(prop.price)}`,
+        `${labels.size}: ${prop.size_sqm ? `${Number(prop.size_sqm).toLocaleString('hu-HU')} m²` : '—'}`,
+        `${labels.rooms}: ${prop.rooms || '—'}`,
+        `${labels.pricePerSqm}: ${pricePerSqm(prop) ? money(pricePerSqm(prop)) : '—'}`,
+        `${labels.condition}: ${conditionOf(prop)}`,
+        `${labels.score}: ${scoreOf(prop)}`
+      ];
+      doc.fillColor('#333333').font(mainFont).fontSize(9)
+        .text(facts.map((fact) => `• ${fact}`).join('\n'), factsX, y, { width: factsWidth, lineGap: 3 });
+      y = Math.max(y + facts.length * 14, firstImage ? 210 : y + 8);
+      doc.fillColor(accent).font(boldFont).fontSize(11).text(labels.description, 50, y);
+      y += 16;
+      doc.fillColor('#333333').font(mainFont).fontSize(9)
+        .text((prop.description || '—').slice(0, 1600), 50, y, { width: pageWidth, align: 'justify', lineGap: 2 });
+      y = doc.y + 14;
+
       if (prop.llmAnalysis) {
-        doc.moveDown(1);
-        doc.fontSize(14).text(labels.analysis, { underline: true });
-        doc.fontSize(10);
-        if (prop.llmAnalysis.summary) doc.text(prop.llmAnalysis.summary);
-        if (prop.llmAnalysis.condition) doc.text(`Condition: ${prop.llmAnalysis.condition}`);
-        if (prop.llmAnalysis.estimatedValue) doc.text(`Estimated Value: ${prop.llmAnalysis.estimatedValue}`);
+        if (y > 620) { doc.addPage(); y = 50; }
+        doc.fillColor(accent).font(boldFont).fontSize(11).text(labels.analysis, 50, y);
+        y += 16;
+        if (prop.llmAnalysis.summary) {
+          doc.fillColor('#333333').font(mainFont).fontSize(9)
+            .text(prop.llmAnalysis.summary, 50, y, { width: pageWidth, align: 'justify', lineGap: 2 });
+          y = doc.y + 8;
+        }
+        if (prop.llmAnalysis.estimatedValue) {
+          doc.fillColor(muted).font(mainFont).fontSize(8.5)
+            .text(`${labels.estimatedValue}: ${prop.llmAnalysis.estimatedValue}`, 50, y, { width: pageWidth });
+          y = doc.y + 8;
+        }
         if (prop.llmAnalysis.pros && prop.llmAnalysis.pros.length > 0) {
-          doc.moveDown(0.3);
-          doc.text('Pros:');
-          prop.llmAnalysis.pros.forEach(p => doc.text(`  + ${p}`));
+          if (y > 660) { doc.addPage(); y = 50; }
+          doc.fillColor('#2e7d32').font(boldFont).fontSize(9).text(labels.pros, 50, y);
+          y = doc.y + 3;
+          doc.fillColor('#333333').font(mainFont).fontSize(8.5)
+            .text(prop.llmAnalysis.pros.map((item) => `+ ${item}`).join('\n'), 58, y, { width: pageWidth - 8, lineGap: 2 });
+          y = doc.y + 10;
         }
         if (prop.llmAnalysis.cons && prop.llmAnalysis.cons.length > 0) {
-          doc.moveDown(0.3);
-          doc.text('Cons:');
-          prop.llmAnalysis.cons.forEach(c => doc.text(`  - ${c}`));
+          if (y > 660) { doc.addPage(); y = 50; }
+          doc.fillColor('#c62828').font(boldFont).fontSize(9).text(labels.cons, 50, y);
+          y = doc.y + 3;
+          doc.fillColor('#333333').font(mainFont).fontSize(8.5)
+            .text(prop.llmAnalysis.cons.map((item) => `- ${item}`).join('\n'), 58, y, { width: pageWidth - 8, lineGap: 2 });
         }
       }
     }
 
-    // Footer
+    // Footer on every page
     const pages = doc.bufferedPageRange();
     for (let i = 0; i < pages.count; i++) {
       doc.switchToPage(i);
-      doc.fontSize(8).text(
-        `House Hunt — ${report.title} — ${new Date().toISOString()}`,
-        50, 780, { align: 'center', width: 495 }
-      );
+      doc.strokeColor('#e0e0e0').lineWidth(0.5).moveTo(50, 770).lineTo(545, 770).stroke();
+      doc.fillColor(muted).font(mainFont).fontSize(7)
+        .text(
+          `House Hunt — ${report.title || labels.title} — ${new Date().toLocaleDateString(lang === 'en' ? 'en-US' : 'hu-HU')} — ${i + 1}/${pages.count}`,
+          50, 776, { align: 'center', width: pageWidth }
+        );
     }
 
     doc.end();
@@ -848,6 +999,30 @@ router.post('/report/:id/delete', async (req, res) => {
 
 
 // --- Helpers ---
+
+function safePdfFilename(value) {
+  return String(value || 'report')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9_-]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'report';
+}
+
+async function loadReportThumbnail(property) {
+  const imageUrl = (property.imageUrls || []).find(
+    (url) => typeof url === 'string' && /^\/images\/[A-Za-z0-9-]+$/.test(url)
+  );
+  if (!imageUrl) return null;
+  try {
+    const blob = await getImageBlob(imageUrl.split('/').pop());
+    if (!blob || !blob.data) return null;
+    const contentType = String(blob.content_type || '').toLowerCase();
+    if (!['image/jpeg', 'image/png'].includes(contentType)) return null;
+    return Buffer.from(blob.data, 'base64');
+  } catch {
+    return null;
+  }
+}
 
 function safeJsonParse(str, fallback) {
   if (!str) return fallback;
