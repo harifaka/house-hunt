@@ -69,6 +69,36 @@ function normalizeCityInfo(data) {
   };
 }
 
+async function findExistingScrapedProperty(db, data) {
+  if (data.url) {
+    const exact = await db.prepare('SELECT * FROM scraped_properties WHERE url = ?').get(data.url);
+    if (exact) return exact;
+  }
+  if (data.listingId) {
+    const byListing = await db.prepare(
+      'SELECT * FROM scraped_properties WHERE listing_id = ? ORDER BY created_at ASC LIMIT 1'
+    ).get(data.listingId);
+    if (byListing) return byListing;
+  }
+  if (data.title && data.city) {
+    const byTitle = await db.prepare(
+      "SELECT * FROM scraped_properties WHERE (url IS NULL OR url = '') AND title = ? AND city = ? ORDER BY created_at ASC LIMIT 1"
+    ).get(data.title, data.city);
+    if (byTitle) return byTitle;
+  }
+  return null;
+}
+
+async function removeDuplicateScrapedProperties(db, data, keepId) {
+  if (!data.listingId) return;
+  const duplicates = await db.prepare(
+    "SELECT id FROM scraped_properties WHERE id != ? AND (listing_id = ? OR (url IS NULL AND title = ? AND city = ?))"
+  ).all(keepId, data.listingId, data.title, data.city);
+  for (const duplicate of duplicates) {
+    await db.prepare('DELETE FROM scraped_properties WHERE id = ?').run(duplicate.id);
+  }
+}
+
 async function saveScrapedProperty(db, data, existingId = null) {
   const id = existingId || crypto.randomUUID();
   const scrapedData = JSON.stringify({
@@ -323,8 +353,6 @@ router.post('/scrape-html', (req, res, next) => {
 
   const db = await getDb();
   try {
-    const existing = url ? await db.prepare('SELECT * FROM scraped_properties WHERE url = ?').get(url) : null;
-
     let html = req.file.buffer.toString('utf8');
     if (/charset\s*=\s*["']?(?:windows-1250|iso-8859-2)/i.test(html.slice(0, 4096))) {
       try {
@@ -343,7 +371,11 @@ router.post('/scrape-html', (req, res, next) => {
     data.imageUrls = ingestion.urls;
     data.imageSources = ingestion.results;
     data.imageIngestedAt = new Date().toISOString();
+    const existing = await findExistingScrapedProperty(db, data);
     const property = await saveScrapedProperty(db, data, existing ? existing.id : null);
+    if (existing) {
+      await removeDuplicateScrapedProperties(db, data, property.id);
+    }
     res.json({
       success: true,
       property,
