@@ -256,4 +256,32 @@ describe('analyzePropertyImages', () => {
     })).rejects.toMatchObject({ status: 503, code: 'AI_NOT_CONFIGURED' });
     expect(visionCalls).toHaveLength(0);
   });
+
+  test('disables DeepSeek reasoning and gives the report a larger token budget', async () => {
+    await analyzePropertyImages(['https://images.test/a.jpg'], 'prompt', {
+      config: {
+        ...config,
+        baseUrl: 'https://api.deepseek.com/v1',
+        model: 'deepseek-v4-flash-vision-exp'
+      }
+    });
+
+    expect(visionCalls[0].body.thinking).toEqual({ type: 'disabled' });
+    expect(visionCalls[0].body.max_tokens).toBeGreaterThanOrEqual(3000);
+  });
+
+  test('rejects a truncated stub instead of storing it as complete', async () => {
+    visionResponse = {
+      status: 200,
+      body: {
+        choices: [{
+          finish_reason: 'length',
+          message: { content: 'Az ingatlanfotók alapján készített elemzésemet az alábbi szakaszokban foglalom össze.' }
+        }]
+      }
+    };
+
+    await expect(analyzePropertyImages(['https://images.test/a.jpg'], 'prompt', { config }))
+      .rejects.toMatchObject({ code: 'AI_TRUNCATED_RESPONSE' });
+  });
 });

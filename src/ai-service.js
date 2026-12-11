@@ -62,6 +62,7 @@ const DEFAULT_VISION_BASE_URL = 'https://api.deepseek.com/v1';
 const DEFAULT_VISION_MODEL = 'deepseek-v4-flash-vision-exp';
 const VISION_MAX_IMAGES = 12;
 const VISION_TIMEOUT_MS = 120000;
+const DEFAULT_VISION_MAX_TOKENS = 3000;
 
 const DEFAULT_VISION_PROMPT = 'Analyze these property images. Identify structural conditions, ' +
   'note visible damages (cracks, leaks), estimate the overall state of the rooms, and list potential repair needs.';
@@ -122,6 +123,21 @@ function normalizeImageUrls(imageUrls) {
     .map(url => url.trim())
     .filter(url => /^(https?:\/\/|data:image\/)/i.test(url))
     .slice(0, VISION_MAX_IMAGES);
+}
+
+// DeepSeek's vision models reason before writing the answer. That reasoning is
+// billed as completion tokens and can exhaust a small token budget, leaving an
+// empty or truncated analysis. Thinking is disabled for this extraction task so
+// the budget is spent on the actual report.
+function isDeepSeekVision(config) {
+  return /deepseek/i.test(config.baseUrl || '') || /deepseek/i.test(config.model || '');
+}
+
+function visionMaxTokens() {
+  const configured = Number.parseInt(process.env.DEEPSEEK_MAX_TOKENS || '', 10);
+  return Number.isFinite(configured) && configured > 0
+    ? configured
+    : DEFAULT_VISION_MAX_TOKENS;
 }
 
 function describeVisionFailure(providerStatus, details) {
@@ -186,9 +202,12 @@ async function analyzePropertyImages(imageUrls, prompt, options = {}) {
       ]
     }],
     temperature: 0.2,
-    max_tokens: 1500,
+    max_tokens: visionMaxTokens(),
     stream: false
   };
+  if (isDeepSeekVision(config)) {
+    body.thinking = { type: 'disabled' };
+  }
 
   let response;
   try {
@@ -229,15 +248,24 @@ async function analyzePropertyImages(imageUrls, prompt, options = {}) {
     throw visionError('DeepSeek returned an invalid JSON response', 502, 'AI_INVALID_RESPONSE');
   }
 
-  const content = data && data.choices && data.choices[0] && data.choices[0].message
-    ? data.choices[0].message.content
-    : null;
+  const choice = data && data.choices && data.choices[0];
+  const content = choice && choice.message ? choice.message.content : null;
   const analysis = Array.isArray(content)
     ? content.map(part => (typeof part === 'string' ? part : (part && part.text) || '')).join('\n').trim()
     : (typeof content === 'string' ? content.trim() : '');
 
   if (!analysis) {
     throw visionError('DeepSeek returned an empty analysis', 502, 'AI_EMPTY_RESPONSE');
+  }
+
+  // A reasoning model can stop at max_tokens after emitting only an intro.
+  // Do not persist such a stub as a completed analysis.
+  if (choice.finish_reason === 'length' && analysis.length < 200) {
+    throw visionError(
+      'DeepSeek stopped before the analysis was complete — increase DEEPSEEK_MAX_TOKENS',
+      502,
+      'AI_TRUNCATED_RESPONSE'
+    );
   }
 
   return analysis;
