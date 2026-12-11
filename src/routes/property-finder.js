@@ -715,6 +715,10 @@ router.get('/report/:id/pdf', async (req, res) => {
     const soft = '#f5f7fb';
     const pageWidth = 495;
     const money = (value) => `${Number(value || 0).toLocaleString('hu-HU')} Ft`;
+    const moneyShort = (value) => {
+      const amount = Number(value || 0);
+      return amount >= 1000000 ? `${(amount / 1000000).toFixed(1)}M Ft` : money(amount);
+    };
     const pricePerSqm = (prop) => (prop.price && prop.size_sqm ? Math.round(prop.price / prop.size_sqm) : null);
     const conditionOf = (prop) => (prop.llmAnalysis && prop.llmAnalysis.condition) || '—';
     const scoreOf = (prop) => {
@@ -741,7 +745,7 @@ router.get('/report/:id/pdf', async (req, res) => {
       { label: labels.properties, value: String(properties.length) },
       { label: labels.avg, value: money(stats.avg) },
       { label: labels.median, value: money(stats.median) },
-      { label: labels.range, value: `${money(stats.min)} – ${money(stats.max)}` }
+      { label: labels.range, value: `${moneyShort(stats.min)} – ${moneyShort(stats.max)}` }
     ];
     const cardWidth = (pageWidth - 30) / 4;
     cards.forEach((card, index) => {
@@ -811,7 +815,7 @@ router.get('/report/:id/pdf', async (req, res) => {
       }
       if (index % 2 === 0) doc.rect(50, cursorY, pageWidth, rowHeight).fill('#fafafa');
       const values = {
-        property: { main: property.title || labels.property, sub: property.location || '' },
+        property: { main: property.title || labels.property, sub: property.location && property.location !== property.title ? property.location : '' },
         price: { main: money(property.price) },
         size: { main: property.size_sqm ? `${Number(property.size_sqm).toLocaleString('hu-HU')} m²` : '—' },
         rooms: { main: property.rooms ? String(property.rooms) : '—' },
